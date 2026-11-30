@@ -33,12 +33,12 @@ export async function POST(request: Request): Promise<Response> {
 		);
 	}
 
-	const { mailbox, messageId, text } = body.data;
+	const { mailbox, messageId, html } = body.data;
 
 	try {
 		const refusal = await mailboxRefusal(session.user, mailbox);
 		if (refusal) return failure(403, "FORBIDDEN", refusal);
-		await sendTenantReply(credentials, mailbox, messageId, text);
+		await sendTenantReply(credentials, mailbox, messageId, html);
 		return Response.json({ sent: true });
 	} catch (error) {
 		return failure(

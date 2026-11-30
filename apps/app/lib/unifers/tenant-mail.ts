@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { unifersKey, unifersUrl, unifersWorkspace } from "./bridge";
-import { replyHtml, type TenantReply, type ThreadEntry } from "./replies";
+import { emailHtml } from "./email-html";
+import type { TenantReply, ThreadEntry } from "./replies";
 import { emailAccountsResponse } from "./schemas";
 import {
 	type GraphMessage,
@@ -231,7 +232,7 @@ export async function sendTenantReply(
 	credentials: Credentials,
 	mailbox: string,
 	messageId: string,
-	text: string,
+	html: string,
 ): Promise<void> {
 	const token = await tokenWith(credentials, CONFIG.sendRoles, "Mail.Send");
 	const response = await fetch(
@@ -242,7 +243,7 @@ export async function sendTenantReply(
 				authorization: `Bearer ${token}`,
 				"content-type": "application/json",
 			},
-			body: JSON.stringify({ comment: replyHtml(text) }),
+			body: JSON.stringify({ comment: emailHtml(html) }),
 			signal: AbortSignal.timeout(CONFIG.timeoutMs),
 		},
 	);

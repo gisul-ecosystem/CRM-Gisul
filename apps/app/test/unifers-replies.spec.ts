@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { unifersRepliesInput } from "@crm/validation/unifers-send";
 import { mailboxFirstName, signEmail } from "../lib/unifers/campaign-draft";
-import { campaignStart, mergeReplies, replyHtml } from "../lib/unifers/replies";
+import { campaignStart, mergeReplies } from "../lib/unifers/replies";
 import {
 	latestInbound,
 	odataQuoted,
@@ -72,12 +72,6 @@ describe("merging replies", () => {
 });
 
 describe("replying from the CRM", () => {
-	it("turns the typed reply into safe HTML with line breaks", () => {
-		expect(replyHtml('Hi <b>Asha</b> & "team",\n\nThanks')).toBe(
-			"Hi &lt;b&gt;Asha&lt;/b&gt; &amp; &quot;team&quot;,<br><br>Thanks",
-		);
-	});
-
 	it("signs the reply with the mailbox's first name", () => {
 		const name = mailboxFirstName("johnd@getracko.in", "John D");
 		expect(name).toBe("John");

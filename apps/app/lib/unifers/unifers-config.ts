@@ -44,6 +44,7 @@ export const UNIFERS = {
 		readRoles: ["Mail.Read", "Mail.ReadWrite"],
 		sendRoles: ["Mail.Send"],
 		maxReplyChars: 4000,
+		maxReplyHtmlChars: 40000,
 		lookbackMs: 30 * DAY_MS,
 		pageSize: 50,
 		maxPages: 6,
@@ -63,6 +64,14 @@ export const UNIFERS = {
 		firstName: "{{firstName | there}}",
 		company: "{{company.name | your team}}",
 	},
+	linkColors: [
+		{ label: "Blue", value: "#1a0dab" },
+		{ label: "Brand green", value: "#006B4F" },
+		{ label: "Black", value: "#111111" },
+		{ label: "Grey", value: "#5f6368" },
+		{ label: "Red", value: "#c5221f" },
+		{ label: "Purple", value: "#681da8" },
+	],
 	placeholders: [
 		"{{firstName | there}}",
 		"{{fullName}}",

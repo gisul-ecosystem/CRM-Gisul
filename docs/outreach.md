@@ -161,6 +161,20 @@ browser ──► CRM app /api/unifers/<path>      (apps/app/app/api/unifers/[..
     signs. Ticked mailboxes with different first names get no sign-off and a
     warning. A body that already has `{{sender.…}}` is left as it is. The
     wizard checkbox turns the sign-off off.
+  - **Formatting and links.** Each wizard step body is a visual editor,
+    `RichTextEditor` in `packages/ui` (Tiptap). It has bold, italic,
+    underline, and a link button. The link popover sets the address, the
+    text to show, the colour (`UNIFERS.linkColors`), underline and bold.
+    Put the cursor in a link to edit or remove it. The "Button" control
+    inserts an `emailButton` block: text, address, colour, and a filled or
+    outline style. It is stored as `<p data-email-button>` around one `<a>`
+    with inline styles, so it reaches the email as a styled link. Click a
+    button in the editor to edit or remove it. The step body is stored
+    as the editor's HTML. On create, `bodyForUnifers`
+    (`lib/unifers/email-html.ts`) signs it. A body with no formatting is
+    sent as plain text, exactly as before. A body with formatting is sent
+    as HTML, one `<br>` per line, each link an `<a>` with an inline style.
+  - **The same editor everywhere.** The wizard footer, Send email on a contact (message and follow-up) and the reply box use `RichTextEditor` too. `signedEmailHtml` adds the sign-off and footer to editor HTML. `emailBody` sends plain text when nothing is formatted and HTML when something is. A reply goes to Graph as `html`; `tenantSendRequest` limits its text to `maxReplyChars` and its HTML to `maxReplyHtmlChars`. The footer is stored in this browser as editor HTML; an old plain-text footer still reads correctly.
   - **Footer.** "Lines after the name (optional)" is free text: an address,
     a phone, any line. `signEmail` adds it under the name in every email, or
     after the body when there is no name. It is kept in this browser's

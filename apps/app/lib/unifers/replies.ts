@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailHasText, emailText } from "./email-html";
 import { UNIFERS } from "./unifers-config";
 
 export function campaignStart(createdAt: string | null): string | null {
@@ -59,7 +60,14 @@ export type TenantRepliesResponse = z.infer<typeof tenantRepliesResponse>;
 export const tenantSendRequest = z.object({
 	mailbox: z.string().trim().toLowerCase().pipe(z.email()),
 	messageId: z.string().trim().min(1),
-	text: z.string().trim().min(1).max(UNIFERS.tenantMail.maxReplyChars),
+	html: z
+		.string()
+		.max(UNIFERS.tenantMail.maxReplyHtmlChars)
+		.refine((html) => emailHasText(html), "Write a reply first.")
+		.refine(
+			(html) => emailText(html).length <= UNIFERS.tenantMail.maxReplyChars,
+			`Keep the reply under ${UNIFERS.tenantMail.maxReplyChars} characters.`,
+		),
 });
 
 export type TenantSendRequest = z.infer<typeof tenantSendRequest>;
@@ -143,13 +151,4 @@ export function mergeReplies(
 		});
 	}
 	return shown;
-}
-
-export function replyHtml(text: string): string {
-	return text
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/\r?\n/g, "<br>");
 }

@@ -19,6 +19,7 @@ import {
 	FieldLabel,
 } from "@crm/ui/components/field";
 import { Input } from "@crm/ui/components/input";
+import { RichTextEditor } from "@crm/ui/components/rich-text-editor";
 import {
 	Select,
 	SelectContent,
@@ -26,7 +27,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@crm/ui/components/select";
-import { Textarea } from "@crm/ui/components/textarea";
 import {
 	LEAD_CATEGORIES,
 	LEAD_CATEGORY_LABEL,
@@ -39,6 +39,12 @@ import { useUnifersHealth } from "@/components/unifers/unifers-page";
 import { useTRPC } from "@/lib/trpc/client";
 import { campaignsApi } from "@/lib/unifers/api";
 import { useUnifersCache } from "@/lib/unifers/cache";
+import {
+	emailBody,
+	emailHasText,
+	emailText,
+	textToEmailHtml,
+} from "@/lib/unifers/email-html";
 import {
 	defaultFollowUpDay,
 	followUpSubject,
@@ -136,8 +142,8 @@ export function SendEmailDialog({
 				const updatedFollowUp = targetName
 					? swapSenderName(result.followUpBody, prevName, targetName)
 					: result.followUpBody;
-				setBody(updatedBody);
-				setFollowUpBody(updatedFollowUp);
+				setBody(textToEmailHtml(updatedBody));
+				setFollowUpBody(textToEmailHtml(updatedFollowUp));
 				if (targetName) {
 					activeSenderNameRef.current = targetName;
 				}
@@ -154,7 +160,7 @@ export function SendEmailDialog({
 			senderName: activeSenderNameRef.current || null,
 			purpose: purpose.trim() || null,
 		});
-	const written = subject.trim() !== "" || body.trim() !== "";
+	const written = subject.trim() !== "" || emailHasText(body);
 
 	const handleSenderChange = (nextEmail: string) => {
 		setSender(nextEmail);
@@ -183,7 +189,7 @@ export function SendEmailDialog({
 		}),
 	);
 
-	const withFollowUp = followUp && followUpBody.trim() !== "";
+	const withFollowUp = followUp && emailHasText(followUpBody);
 
 	const send = useMutation({
 		mutationFn: () =>
@@ -191,12 +197,12 @@ export function SendEmailDialog({
 				name: `${UNIFERS.singleSend.namePrefix} ${recipient.name} · ${new Date().toLocaleString()}`,
 				senders: [chosenSender],
 				sequence: [
-					{ subject: subject.trim(), body: body.trim(), waitDays: 0 },
+					{ subject: subject.trim(), body: emailBody(body), waitDays: 0 },
 					...(withFollowUp
 						? [
 								{
 									subject: followUpSubject(subject),
-									body: followUpBody.trim(),
+									body: emailBody(followUpBody),
 									waitDays: waitDaysUntil(followUpOn),
 								},
 							]
@@ -239,7 +245,7 @@ export function SendEmailDialog({
 				campaignId: created.campaign.id,
 				sender: chosenSender,
 				subject: subject.trim(),
-				body: body.trim(),
+				body: emailText(body).trim(),
 				followUpAt: withFollowUp ? followUpOn : null,
 			});
 			toast.success(
@@ -255,8 +261,8 @@ export function SendEmailDialog({
 	const ready =
 		chosenSender !== "" &&
 		subject.trim() !== "" &&
-		body.trim() !== "" &&
-		(!followUp || followUpBody.trim() !== "") &&
+		emailHasText(body) &&
+		(!followUp || emailHasText(followUpBody)) &&
 		!draft.isPending &&
 		!send.isPending;
 
@@ -394,13 +400,12 @@ export function SendEmailDialog({
 						</Field>
 						<Field>
 							<FieldLabel htmlFor={ids.body}>Message</FieldLabel>
-							<Textarea
+							<RichTextEditor
 								id={ids.body}
-								rows={8}
 								value={body}
 								disabled={draft.isPending}
-								placeholder={draft.isPending ? "Claude is writing…" : ""}
-								onChange={(event) => setBody(event.target.value)}
+								onChange={setBody}
+								linkColors={UNIFERS.linkColors}
 							/>
 						</Field>
 						<Field orientation="horizontal">
@@ -433,13 +438,12 @@ export function SendEmailDialog({
 									<FieldLabel htmlFor={ids.followUpBody}>
 										Follow-up message
 									</FieldLabel>
-									<Textarea
+									<RichTextEditor
 										id={ids.followUpBody}
-										rows={5}
 										value={followUpBody}
 										disabled={draft.isPending}
-										placeholder={draft.isPending ? "Claude is writing…" : ""}
-										onChange={(event) => setFollowUpBody(event.target.value)}
+										onChange={setFollowUpBody}
+										linkColors={UNIFERS.linkColors}
 									/>
 								</Field>
 							</>

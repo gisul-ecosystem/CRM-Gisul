@@ -13,10 +13,12 @@ import { Checkbox } from "@crm/ui/components/checkbox";
 import {
 	Field,
 	FieldDescription,
+	FieldError,
 	FieldGroup,
 	FieldLabel,
 } from "@crm/ui/components/field";
 import { Input } from "@crm/ui/components/input";
+import { RichTextEditor } from "@crm/ui/components/rich-text-editor";
 import {
 	Select,
 	SelectContent,
@@ -25,7 +27,6 @@ import {
 	SelectValue,
 } from "@crm/ui/components/select";
 import { StatusIndicator } from "@crm/ui/components/status-indicator";
-import { Textarea } from "@crm/ui/components/textarea";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -41,7 +42,13 @@ import { COUNT } from "@/lib/outreach/format";
 import { useTRPC } from "@/lib/trpc/client";
 import { campaignsApi } from "@/lib/unifers/api";
 import { useUnifersCache } from "@/lib/unifers/cache";
-import { signEmail, signOffName } from "@/lib/unifers/campaign-draft";
+import { signOffName } from "@/lib/unifers/campaign-draft";
+import {
+	bodyForUnifers,
+	emailHasText,
+	emailText,
+	textToEmailHtml,
+} from "@/lib/unifers/email-html";
 import { UNIFERS_ACCOUNT_STATUS, WEEKDAYS } from "@/lib/unifers/labels";
 import {
 	addLeadsInBatches,
@@ -62,7 +69,7 @@ type Launch = "draft" | "now" | "schedule";
 function firstStep(): SequenceStep {
 	return {
 		subject: "Quick question, {{firstName | there}}",
-		body: "Hi {{firstName | there}},\n\n",
+		body: textToEmailHtml("Hi {{firstName | there}},\n"),
 		waitDays: 0,
 	};
 }
@@ -146,7 +153,7 @@ function WizardBody() {
 		setSteps((current) =>
 			drafted.map((step, index) => ({
 				subject: step.subject,
-				body: step.body,
+				body: textToEmailHtml(step.body),
 				waitDays:
 					index === 0
 						? 0
@@ -172,7 +179,7 @@ function WizardBody() {
 				senders,
 				sequence: steps.map((step, index) => ({
 					subject: step.subject,
-					body: signEmail(step.body, { name: signature, footer }),
+					body: bodyForUnifers(step.body, { name: signature, footer }),
 					waitDays: index === 0 ? 0 : step.waitDays,
 				})),
 				sendWindow: { start: windowStart, end: windowEnd, days, timeZone },
@@ -211,15 +218,20 @@ function WizardBody() {
 	});
 
 	const sequenceReady = steps.every(
-		(step) => step.subject.trim() !== "" && step.body.trim() !== "",
+		(step) => step.subject.trim() !== "" && emailHasText(step.body),
 	);
 	const windowReady = days.length > 0 && windowStart < windowEnd;
 	const launchReady =
 		launch === "draft" ||
 		launch === "now" ||
 		(scheduleAt !== "" && new Date(scheduleAt).getTime() > Date.now());
+	const footerTooLong = emailText(footer).length > UNIFERS.footer.maxChars;
 	const ready =
-		name.trim() !== "" && sequenceReady && windowReady && launchReady;
+		name.trim() !== "" &&
+		sequenceReady &&
+		windowReady &&
+		launchReady &&
+		!footerTooLong;
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -334,18 +346,22 @@ function WizardBody() {
 						<FieldLabel htmlFor={ids.footer}>
 							Lines after the name (optional)
 						</FieldLabel>
-						<Textarea
+						<RichTextEditor
 							id={ids.footer}
-							rows={3}
-							maxLength={UNIFERS.footer.maxChars}
 							value={footer}
-							placeholder={"Racko\nYour address, phone or any line you want"}
-							onChange={(event) => changeFooter(event.target.value)}
+							onChange={changeFooter}
+							linkColors={UNIFERS.linkColors}
+							aria-invalid={footerTooLong}
 						/>
 						<FieldDescription>
 							Added to the end of every email, under the name. Leave it empty to
 							add nothing. This browser remembers it for your next campaign.
 						</FieldDescription>
+						{footerTooLong ? (
+							<FieldError>
+								Keep it under {UNIFERS.footer.maxChars} characters.
+							</FieldError>
+						) : null}
 					</Field>
 					{steps.map((step, index) => (
 						<StepEditor
@@ -648,11 +664,12 @@ function StepEditor({
 			</Field>
 			<Field>
 				<FieldLabel htmlFor={`${id}-body`}>Body</FieldLabel>
-				<Textarea
+				<RichTextEditor
 					id={`${id}-body`}
-					rows={7}
 					value={step.body}
-					onChange={(event) => onChange({ body: event.target.value })}
+					onChange={(body) => onChange({ body })}
+					linkColors={UNIFERS.linkColors}
+					insertables={UNIFERS.placeholders}
 				/>
 				{signature && !step.body.includes(UNIFERS.senderPlaceholder) ? (
 					<FieldDescription>
@@ -660,19 +677,6 @@ function StepEditor({
 						that sends it.
 					</FieldDescription>
 				) : null}
-				<div className="flex flex-wrap gap-2">
-					{UNIFERS.placeholders.map((placeholder) => (
-						<Button
-							key={placeholder}
-							type="button"
-							variant="outline"
-							size="sm"
-							onClick={() => onChange({ body: `${step.body}${placeholder}` })}
-						>
-							{placeholder}
-						</Button>
-					))}
-				</div>
 			</Field>
 		</FieldGroup>
 	);

@@ -13,8 +13,8 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@crm/ui/components/field";
 import { FormattedText } from "@crm/ui/components/formatted-text";
 import { Input } from "@crm/ui/components/input";
+import { RichTextEditor } from "@crm/ui/components/rich-text-editor";
 import { Skeleton } from "@crm/ui/components/skeleton";
-import { Textarea } from "@crm/ui/components/textarea";
 import { ThreadMessage } from "@crm/ui/components/thread-message";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -24,7 +24,12 @@ import { DATE_TIME } from "@/lib/outreach/format";
 import { useTRPC } from "@/lib/trpc/client";
 import { repliesApi } from "@/lib/unifers/api";
 import { unifersKeys } from "@/lib/unifers/cache";
-import { mailboxFirstName, signEmail } from "@/lib/unifers/campaign-draft";
+import { mailboxFirstName } from "@/lib/unifers/campaign-draft";
+import {
+	emailHasText,
+	signedEmailHtml,
+	textToEmailHtml,
+} from "@/lib/unifers/email-html";
 import type { ThreadEntry } from "@/lib/unifers/replies";
 import { latestInbound } from "@/lib/unifers/thread";
 import { UNIFERS } from "@/lib/unifers/unifers-config";
@@ -74,7 +79,7 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 	const queryClient = useQueryClient();
 	const sender = mailboxFirstName(target.mailbox, target.mailboxName);
 	const ending = { name: sender || null, footer: savedFooter() };
-	const [body, setBody] = useState(() => signEmail("", ending));
+	const [body, setBody] = useState(() => signedEmailHtml("", ending));
 	const [purpose, setPurpose] = useState("");
 
 	const thread = useQuery({
@@ -96,7 +101,8 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 
 	const draft = useMutation(
 		trpc.contacts.draftReply.mutationOptions({
-			onSuccess: (result) => setBody(signEmail(result.body, ending)),
+			onSuccess: (result) =>
+				setBody(signedEmailHtml(textToEmailHtml(result.body), ending)),
 			onError: (error) => toast.error(error.message),
 		}),
 	);
@@ -106,13 +112,13 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 			repliesApi.send({
 				mailbox: target.mailbox,
 				messageId: answering.messageId,
-				text: body,
+				html: body,
 			}),
 		onSuccess: async () => {
 			toast.success(
 				`Reply sent to ${target.email} from ${target.mailbox}. It shows in the thread within a minute.`,
 			);
-			setBody(signEmail("", ending));
+			setBody(signedEmailHtml("", ending));
 			setPurpose("");
 			await queryClient.invalidateQueries({ queryKey: unifersKeys.replies });
 		},
@@ -169,12 +175,12 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 				</Field>
 				<Field>
 					<FieldLabel htmlFor={ids.body}>Your reply</FieldLabel>
-					<Textarea
+					<RichTextEditor
 						id={ids.body}
-						rows={9}
 						value={body}
-						maxLength={UNIFERS.tenantMail.maxReplyChars}
-						onChange={(event) => setBody(event.target.value)}
+						onChange={setBody}
+						linkColors={UNIFERS.linkColors}
+						disabled={send.isPending}
 					/>
 				</Field>
 			</FieldGroup>
@@ -183,7 +189,7 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 					<Button variant="outline">Close</Button>
 				</DialogClose>
 				<Button
-					disabled={busy || body.trim() === ""}
+					disabled={busy || !emailHasText(body)}
 					onClick={() => send.mutate()}
 				>
 					{send.isPending ? "Sending…" : "Send reply"}
