@@ -227,9 +227,20 @@ browser ──► CRM app /api/unifers/<path>      (apps/app/app/api/unifers/[..
     only when `UNIFERS_API_KEY` and the three `UNIFERS_MAIL_*` variables are set.
     Each tick it lists the verified Unifers mailboxes, reads each inbox for the
     last `lookbackMs` (1 hour), and drops drafts, our own users and mailboxes,
-    machine addresses and bounce senders (`isIgnoredSender`). A message counts
-    as a reply only when its `conversationId` holds a message from that
-    mailbox (`weWroteIn`). The `ReplyAlert` row, unique on the Graph message
+    machine addresses and bounce senders (`isIgnoredSender`). **Only leads of
+    CRM campaigns alert.** `CrmCampaign` holds the Unifers campaigns the CRM
+    made: the `/api/unifers` proxy writes a row when `POST /campaigns`
+    succeeds (`lib/unifers/crm-campaigns.ts`, wizard and single sends), and the
+    migration backfilled the single sends from their EMAIL activities. Each
+    campaign page has a "Reply alerts for this campaign" switch
+    (`replyAlerts.campaign` / `replyAlerts.setCampaign`, owners and admins),
+    which also turns alerts on for a campaign made outside the CRM. The job
+    reads the `sent` leads of every campaign with `replyAlerts` on
+    (`campaignLeads`, cached `REPLY_ALERTS.campaigns.refreshMs`, 10 minutes)
+    and alerts only when the sender is one of them (`indexLeads`, newest
+    campaign first). Warm-up mail and replies to other campaigns send nothing.
+    A message also counts only when its `conversationId` holds a message from
+    that mailbox (`weWroteIn`). The `ReplyAlert` row, unique on the Graph message
     id, is written before the send, so a reply alerts once even across restarts
     and two API replicas. The alert goes out through Graph `sendMail` from the
     mailbox the lead wrote to, not saved to Sent Items, so it never joins the

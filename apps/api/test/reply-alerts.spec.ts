@@ -6,6 +6,7 @@ import {
 } from "../src/reply-alerts/reply-alert-email";
 import {
 	alertRecipients,
+	indexLeads,
 	isIgnoredSender,
 } from "../src/reply-alerts/reply-alerts.service";
 import { odataQuoted } from "../src/reply-alerts/tenant-mail.client";
@@ -14,6 +15,7 @@ const content = {
 	fromEmail: "asha@acme.com",
 	fromName: "Asha <Rao>",
 	mailbox: "johnd@getracko.in",
+	campaign: "GPU founders",
 	subject: "Re: GPUs",
 	text: "Yes, <call> me.\nTomorrow works.",
 	receivedAt: new Date("2026-11-27T09:30:00.000Z"),
@@ -86,5 +88,20 @@ describe("the alert email", () => {
 
 	it("quotes a conversation id for an OData filter", () => {
 		expect(odataQuoted("AA'Q=")).toBe("'AA''Q='");
+	});
+});
+
+describe("only leads of CRM campaigns", () => {
+	it("maps each lead email to the newest CRM campaign it is in", () => {
+		const index = indexLeads([
+			{ campaign: { id: 9, name: "New" }, emails: ["Asha@Acme.com"] },
+			{
+				campaign: { id: 3, name: "Old" },
+				emails: ["asha@acme.com", "ravi@beta.com"],
+			},
+		]);
+		expect(index.get("asha@acme.com")).toEqual({ id: 9, name: "New" });
+		expect(index.get("ravi@beta.com")).toEqual({ id: 3, name: "Old" });
+		expect(index.has("belindamaggio@techreachzone.com")).toBe(false);
 	});
 });

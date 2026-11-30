@@ -1407,10 +1407,22 @@ model AppSetting {
   @@map("appSetting")
 }
 
+model CrmCampaign {
+  campaignId  Int      @id
+  name        String
+  createdById String?
+  replyAlerts Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("crmCampaign")
+}
+
 model ReplyAlert {
   id         String    @id @default(cuid())
   messageId  String    @unique
   mailbox    String
+  campaignId Int?
   fromEmail  String
   subject    String?
   receivedAt DateTime

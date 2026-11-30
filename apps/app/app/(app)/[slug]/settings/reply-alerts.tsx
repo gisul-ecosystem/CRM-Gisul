@@ -73,10 +73,11 @@ export function ReplyAlerts() {
 			<CardHeader>
 				<CardTitle>Reply alerts</CardTitle>
 				<CardDescription>
-					When a lead replies to a Unifers campaign or a single email, the CRM
-					emails these people within about two minutes. The alert comes from the
-					mailbox the lead wrote to, with their reply and a link to answer it in
-					the CRM.
+					When a lead replies to a campaign sent from the CRM, these people get
+					an email within about two minutes. Replies to campaigns made outside
+					the CRM, warm-up emails and unknown senders send nothing. The alert
+					comes from the mailbox the lead wrote to, with their reply and a link
+					to answer it in the CRM.
 				</CardDescription>
 				<CardAction>
 					<Button
@@ -96,6 +97,12 @@ export function ReplyAlerts() {
 						the API, with the Graph permissions Mail.Read and Mail.Send.
 					</p>
 				)}
+				<p className="text-muted-foreground text-xs">
+					{data.campaigns === 1
+						? "1 campaign sends alerts."
+						: `${data.campaigns} campaigns send alerts.`}{" "}
+					Each Unifers campaign page has a switch to turn its alerts on or off.
+				</p>
 				{data.canEdit ? null : (
 					<p className="text-muted-foreground text-xs">
 						Only an owner or an admin can change reply alerts.
@@ -160,7 +167,7 @@ export function ReplyAlerts() {
 								}
 							>
 								<LocalDateTime date={alert.receivedAt} options={DATE_TIME} />
-								{` · ${alert.fromEmail} → ${alert.mailbox} · `}
+								{` · ${alert.fromEmail} → ${alert.mailbox}${alert.campaign ? ` (${alert.campaign})` : ""} · `}
 								{alert.error
 									? `not sent: ${alert.error}`
 									: alert.sentAt

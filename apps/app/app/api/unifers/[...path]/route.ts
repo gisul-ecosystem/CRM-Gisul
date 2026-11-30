@@ -10,6 +10,10 @@ import {
 	unifersWorkspace,
 	upstreamPath,
 } from "@/lib/unifers/bridge";
+import {
+	createsCampaign,
+	recordCrmCampaign,
+} from "@/lib/unifers/crm-campaigns";
 
 function failure(status: number, code: string, message: string): Response {
 	return Response.json({ error: true, code, message }, { status });
@@ -77,6 +81,12 @@ async function handler(request: Request): Promise<Response> {
 			502,
 			"UNIFERS_UNREACHABLE",
 			"Unifers did not answer. Try again in a minute.",
+		);
+	}
+
+	if (createsCampaign(path, request.method)) {
+		await recordCrmCampaign(upstream.clone(), session.user.id).catch(
+			() => undefined,
 		);
 	}
 

@@ -1,4 +1,9 @@
 import {
+	type CampaignAlertInput,
+	type CampaignAlertUpdate,
+	campaignAlert,
+	campaignAlertInput,
+	campaignAlertUpdate,
 	type ReplyAlertSettingsInput,
 	replyAlertSettings,
 	replyAlertSettingsInput,
@@ -42,5 +47,29 @@ export class ReplyAlertsRouter {
 		@Input() input: ReplyAlertSettingsInput,
 	) {
 		return this.alerts.update(ctx.user.id, input);
+	}
+
+	@Query({
+		input: campaignAlertInput,
+		output: campaignAlert,
+		meta: restMeta("GET", "/reply-alerts/campaign", ["Settings"]),
+	})
+	async campaign(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input() input: CampaignAlertInput,
+	) {
+		return this.alerts.campaign(ctx.user.id, input.campaignId);
+	}
+
+	@Mutation({
+		input: campaignAlertUpdate,
+		output: campaignAlert,
+		meta: restMeta("PATCH", "/reply-alerts/campaign", ["Settings"]),
+	})
+	async setCampaign(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input() input: CampaignAlertUpdate,
+	) {
+		return this.alerts.setCampaign(ctx.user.id, input);
 	}
 }

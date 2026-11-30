@@ -7,6 +7,8 @@ import {
 import type { Db } from "@crm/db";
 import { SETTINGS_ID } from "@crm/db/settings";
 import {
+	type CampaignAlert,
+	type CampaignAlertUpdate,
 	REPLY_ALERT_LIMITS,
 	type ReplyAlertSettings,
 	type ReplyAlertSettingsInput,
@@ -30,6 +32,21 @@ import {
 } from "./tenant-mail.client";
 
 type Rule = { enabled: boolean; owners: boolean; emails: string[] };
+
+export type CampaignRef = { id: number; name: string };
+
+export function indexLeads(
+	campaigns: readonly { campaign: CampaignRef; emails: readonly string[] }[],
+): Map<string, CampaignRef> {
+	const index = new Map<string, CampaignRef>();
+	for (const { campaign, emails } of campaigns) {
+		for (const email of emails) {
+			const key = email.trim().toLowerCase();
+			if (key && !index.has(key)) index.set(key, campaign);
+		}
+	}
+	return index;
+}
 
 export function alertRecipients(
 	rule: Rule,
@@ -59,6 +76,8 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 	private starter: ReturnType<typeof setTimeout> | null = null;
 	private running = false;
 	private readonly notReplies = new Map<string, number>();
+	private leadIndex: { at: number; leads: Map<string, CampaignRef> } | null =
+		null;
 
 	constructor(
 		@InjectDatabase() private readonly db: Db,
@@ -87,7 +106,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	async settings(userId: string): Promise<ReplyAlertSettings> {
-		const [rule, ownerEmails, role, recent] = await Promise.all([
+		const [rule, ownerEmails, role, recent, campaigns] = await Promise.all([
 			this.rule(),
 			this.ownerEmails(),
 			workspaceRoleOf(userId, this.db),
@@ -95,15 +114,27 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 				orderBy: { receivedAt: "desc" },
 				take: REPLY_ALERT_LIMITS.recent,
 			}),
+			this.db.crmCampaign.findMany({
+				where: { replyAlerts: true },
+				select: { campaignId: true, name: true },
+			}),
 		]);
+		const nameOf = new Map(
+			campaigns.map((campaign) => [campaign.campaignId, campaign.name]),
+		);
 		return {
 			...rule,
 			configured: this.mail.configured(),
 			ownerEmails,
 			canEdit: isWorkspaceAdmin(role),
+			campaigns: campaigns.length,
 			recent: recent.map((row) => ({
 				fromEmail: row.fromEmail,
 				mailbox: row.mailbox,
+				campaign:
+					row.campaignId === null
+						? null
+						: (nameOf.get(row.campaignId) ?? `#${row.campaignId}`),
 				subject: row.subject,
 				receivedAt: row.receivedAt.toISOString(),
 				sentAt: row.sentAt?.toISOString() ?? null,
@@ -137,6 +168,49 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 		return this.settings(userId);
 	}
 
+	async campaign(userId: string, campaignId: number): Promise<CampaignAlert> {
+		const [row, role] = await Promise.all([
+			this.db.crmCampaign.findUnique({ where: { campaignId } }),
+			workspaceRoleOf(userId, this.db),
+		]);
+		return {
+			campaignId,
+			fromCrm: row !== null,
+			on: row?.replyAlerts ?? false,
+			canEdit: isWorkspaceAdmin(role),
+		};
+	}
+
+	async setCampaign(
+		userId: string,
+		input: CampaignAlertUpdate,
+	): Promise<CampaignAlert> {
+		const role = await workspaceRoleOf(userId, this.db);
+		if (!isWorkspaceAdmin(role)) {
+			throw new ForbiddenException(
+				"Only an owner or an admin can change reply alerts.",
+			);
+		}
+		await this.db.crmCampaign.upsert({
+			where: { campaignId: input.campaignId },
+			create: {
+				campaignId: input.campaignId,
+				name: input.name,
+				createdById: userId,
+				replyAlerts: input.on,
+			},
+			update: { replyAlerts: input.on, name: input.name },
+		});
+		this.leadIndex = null;
+		this.logger.log({
+			message: "Campaign reply alerts changed",
+			campaignId: input.campaignId,
+			on: input.on,
+			userId,
+		});
+		return this.campaign(userId, input.campaignId);
+	}
+
 	async tick(): Promise<void> {
 		if (this.running || !this.mail.configured()) return;
 		this.running = true;
@@ -153,6 +227,8 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 		const recipients = alertRecipients(rule, await this.ownerEmails());
 		if (recipients.length === 0) return;
 
+		const leads = await this.campaignLeads();
+		if (leads.size === 0) return;
 		const mailboxes = await this.mail.mailboxes();
 		if (mailboxes.length === 0) return;
 		const users = await this.db.user.findMany({ select: { email: true } });
@@ -165,7 +241,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 
 		for (const mailbox of mailboxes) {
 			try {
-				await this.checkMailbox(mailbox, since, internal, recipients);
+				await this.checkMailbox(mailbox, since, internal, leads, recipients);
 			} catch (error) {
 				this.logger.warn({
 					message: "Reply alerts could not read a mailbox",
@@ -180,6 +256,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 		mailbox: SendingMailbox,
 		since: Date,
 		internal: ReadonlySet<string>,
+		leads: ReadonlyMap<string, CampaignRef>,
 		recipients: readonly string[],
 	): Promise<void> {
 		const messages = (await this.mail.inbox(mailbox.email, since)).filter(
@@ -187,6 +264,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 				!message.isDraft &&
 				Boolean(message.conversationId) &&
 				!this.notReplies.has(message.id) &&
+				leads.has(senderOf(message)) &&
 				!isIgnoredSender(senderOf(message), internal),
 		);
 		if (messages.length === 0) return;
@@ -206,13 +284,15 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 				this.notReplies.set(message.id, Date.now());
 				continue;
 			}
-			await this.alert(mailbox, message, recipients);
+			const campaign = leads.get(senderOf(message));
+			if (campaign) await this.alert(mailbox, message, campaign, recipients);
 		}
 	}
 
 	private async alert(
 		mailbox: SendingMailbox,
 		message: InboxMessage,
+		campaign: CampaignRef,
 		recipients: readonly string[],
 	): Promise<void> {
 		const fromEmail = senderOf(message);
@@ -222,6 +302,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 				{
 					messageId: message.id,
 					mailbox: mailbox.email,
+					campaignId: campaign.id,
 					fromEmail,
 					subject: message.subject ?? null,
 					receivedAt,
@@ -236,6 +317,7 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 			fromEmail,
 			fromName: message.from?.emailAddress.name?.trim() || null,
 			mailbox: mailbox.email,
+			campaign: campaign.name,
 			subject: message.subject ?? null,
 			text: message.uniqueBody?.content ?? message.bodyPreview ?? "",
 			receivedAt,
@@ -270,6 +352,38 @@ export class ReplyAlertsService implements OnModuleInit, OnModuleDestroy {
 				reason,
 			});
 		}
+	}
+
+	private async campaignLeads(): Promise<Map<string, CampaignRef>> {
+		const cached = this.leadIndex;
+		if (cached && Date.now() - cached.at < REPLY_ALERTS.campaigns.refreshMs) {
+			return cached.leads;
+		}
+		const rows = await this.db.crmCampaign.findMany({
+			where: { replyAlerts: true },
+			orderBy: { createdAt: "desc" },
+			take: REPLY_ALERTS.campaigns.max,
+			select: { campaignId: true, name: true },
+		});
+		const lists: { campaign: CampaignRef; emails: string[] }[] = [];
+		for (const row of rows) {
+			const campaign = { id: row.campaignId, name: row.name };
+			try {
+				lists.push({
+					campaign,
+					emails: await this.mail.campaignLeads(row.campaignId),
+				});
+			} catch (error) {
+				this.logger.warn({
+					message: "Reply alerts could not read the leads of a campaign",
+					campaignId: row.campaignId,
+					reason: error instanceof Error ? error.message : String(error),
+				});
+			}
+		}
+		const leads = indexLeads(lists);
+		this.leadIndex = { at: Date.now(), leads };
+		return leads;
 	}
 
 	private async crmUrl(email: string): Promise<string> {

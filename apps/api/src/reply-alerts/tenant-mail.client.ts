@@ -57,6 +57,11 @@ const emailAccounts = z.object({
 	),
 });
 
+const campaignLeads = z.object({
+	leads: z.array(z.object({ email: z.string() })),
+	total: z.number().nullish(),
+});
+
 export type SendingMailbox = { email: string; name: string | null };
 
 type Credentials = { tenantId: string; clientId: string; clientSecret: string };
@@ -85,27 +90,9 @@ export class TenantMailClient {
 	}
 
 	async mailboxes(): Promise<SendingMailbox[]> {
-		const key = env(REPLY_ALERTS.env.unifersKey);
-		if (!key) return [];
-		const headers = new Headers({
-			"x-api-key": key,
-			accept: "application/json",
-		});
-		const workspace = env(REPLY_ALERTS.env.unifersWorkspace);
-		if (workspace) headers.set("x-workspace-id", workspace);
-		const base = (
-			env(REPLY_ALERTS.env.unifersUrl) ?? REPLY_ALERTS.unifers.defaultUrl
-		).replace(/\/+$/, "");
-		const response = await fetch(
-			`${base}${REPLY_ALERTS.unifers.accountsPath}`,
-			{ headers, signal: AbortSignal.timeout(TIMEOUT) },
-		);
-		if (!response.ok) {
-			throw new Error(
-				`Unifers did not list its mailboxes (${response.status}).`,
-			);
-		}
-		const parsed = emailAccounts.parse(await response.json());
+		const payload = await this.unifers(REPLY_ALERTS.unifers.accountsPath);
+		if (payload === null) return [];
+		const parsed = emailAccounts.parse(payload);
 		const byEmail = new Map<string, SendingMailbox>();
 		for (const account of parsed.accounts) {
 			if (account.status !== "verified") continue;
@@ -115,6 +102,51 @@ export class TenantMailClient {
 			}
 		}
 		return [...byEmail.values()].slice(0, REPLY_ALERTS.maxMailboxes);
+	}
+
+	async campaignLeads(campaignId: number): Promise<string[]> {
+		const { leadsPageSize, maxLeadPages, leadEvent } = REPLY_ALERTS.campaigns;
+		const emails: string[] = [];
+		for (let page = 0; page < maxLeadPages; page += 1) {
+			const query = new URLSearchParams({
+				event: leadEvent,
+				limit: String(leadsPageSize),
+				offset: String(page * leadsPageSize),
+			});
+			const payload = await this.unifers(
+				`${REPLY_ALERTS.unifers.campaignsPath}/${campaignId}/leads?${query.toString()}`,
+			);
+			if (payload === null) break;
+			const parsed = campaignLeads.parse(payload);
+			emails.push(...parsed.leads.map((lead) => lead.email.toLowerCase()));
+			const total = parsed.total ?? 0;
+			if (parsed.leads.length < leadsPageSize || emails.length >= total) break;
+		}
+		return emails;
+	}
+
+	private async unifers(path: string): Promise<unknown> {
+		const key = env(REPLY_ALERTS.env.unifersKey);
+		if (!key) return null;
+		const headers = new Headers({
+			"x-api-key": key,
+			accept: "application/json",
+		});
+		const workspace = env(REPLY_ALERTS.env.unifersWorkspace);
+		if (workspace) headers.set("x-workspace-id", workspace);
+		const base = (
+			env(REPLY_ALERTS.env.unifersUrl) ?? REPLY_ALERTS.unifers.defaultUrl
+		).replace(/\/+$/, "");
+		const response = await fetch(`${base}${path}`, {
+			headers,
+			signal: AbortSignal.timeout(TIMEOUT),
+		});
+		if (!response.ok) {
+			throw new Error(
+				`Unifers answered ${response.status} for ${path.split("?")[0]}.`,
+			);
+		}
+		return response.json();
 	}
 
 	async inbox(mailbox: string, since: Date): Promise<InboxMessage[]> {

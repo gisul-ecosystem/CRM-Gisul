@@ -32,6 +32,7 @@ import {
 	useAddToCrm,
 	useCrmMatches,
 } from "@/components/unifers/add-to-crm";
+import { CampaignReplyAlerts } from "@/components/unifers/campaign-reply-alerts";
 import {
 	ReplyDialog,
 	type ReplyTarget,
@@ -178,6 +179,7 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
+					<CampaignReplyAlerts campaignId={id} name={campaign.name} />
 					{campaign.lastError ? (
 						<p className="text-destructive text-sm">{campaign.lastError}</p>
 					) : null}

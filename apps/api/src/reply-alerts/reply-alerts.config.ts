@@ -13,6 +13,7 @@ export const REPLY_ALERTS = {
 	unifers: {
 		defaultUrl: "https://api.unifers.ai",
 		accountsPath: "/client-apis/email-accounts",
+		campaignsPath: "/client-apis/campaigns",
 	},
 	graph: {
 		loginUrl: "https://login.microsoftonline.com",
@@ -32,6 +33,13 @@ export const REPLY_ALERTS = {
 		lookbackMs: 60 * MINUTE_MS,
 		timeoutMs: 20 * SECOND_MS,
 		tokenEarlyMs: MINUTE_MS,
+	},
+	campaigns: {
+		refreshMs: 10 * MINUTE_MS,
+		max: 100,
+		leadEvent: "sent",
+		leadsPageSize: 50,
+		maxLeadPages: 100,
 	},
 	email: {
 		maxText: 3000,
