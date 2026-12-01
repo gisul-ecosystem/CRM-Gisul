@@ -16,13 +16,16 @@ import { Skeleton } from "@crm/ui/components/skeleton";
 import { StatCard } from "@crm/ui/components/stat-card";
 import { StatusIndicator } from "@crm/ui/components/status-indicator";
 import { TableCell } from "@crm/ui/components/table";
+import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import NextLink from "next/link";
+import { useRef, useState } from "react";
 import { useUnifersHealth } from "@/components/unifers/unifers-page";
 import { COUNT } from "@/lib/outreach/format";
 import { campaignsApi } from "@/lib/unifers/api";
 import { unifersKeys } from "@/lib/unifers/cache";
 import {
+	LEAD_EVENT_LABEL,
 	UNIFERS_ACCOUNT_STATUS,
 	UNIFERS_CAMPAIGN_STATUS,
 } from "@/lib/unifers/labels";
@@ -38,8 +41,12 @@ import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 const PERCENT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 
+const PEOPLE_EVENTS = ["opened", "clicked", "replied"] as const;
+type PeopleEvent = (typeof PEOPLE_EVENTS)[number];
+
 const KPIS: {
 	label: string;
+	event?: PeopleEvent;
 	value: (totals: UnifersTotals) => number;
 	note: (totals: UnifersTotals) => string;
 }[] = [
@@ -56,18 +63,21 @@ const KPIS: {
 	},
 	{
 		label: "Opened",
+		event: "opened",
 		value: (t) => t.opened,
 		note: (t) =>
 			`${PERCENT.format(percentOf(t.opened, t.delivered))}% of delivered`,
 	},
 	{
 		label: "Clicked",
+		event: "clicked",
 		value: (t) => t.clicked,
 		note: (t) =>
 			`${PERCENT.format(percentOf(t.clicked, t.delivered))}% of delivered`,
 	},
 	{
 		label: "Replied",
+		event: "replied",
 		value: (t) => t.replied,
 		note: (t) =>
 			`${PERCENT.format(percentOf(t.replied, t.delivered))}% of delivered`,
@@ -80,6 +90,14 @@ const KPIS: {
 ];
 
 export function UnifersOverview() {
+	const [who, setWho] = useState<PeopleEvent | null>(null);
+	const peopleRef = useRef<HTMLDivElement>(null);
+	const show = (event: PeopleEvent) => {
+		setWho((current) => (current === event ? null : event));
+		requestAnimationFrame(() =>
+			peopleRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
+		);
+	};
 	const campaigns = useQuery({
 		queryKey: unifersKeys.overviewCampaigns,
 		queryFn: () => campaignsApi.list(0, UNIFERS.overview.maxCampaigns),
@@ -140,10 +158,26 @@ export function UnifersOverview() {
 							label={kpi.label}
 							value={loading ? "…" : COUNT.format(kpi.value(totals))}
 							description={loading ? undefined : kpi.note(totals)}
+							onPress={
+								kpi.event ? () => kpi.event && show(kpi.event) : undefined
+							}
+							pressed={kpi.event !== undefined && who === kpi.event}
 						/>
 					))}
 				</div>
 			</Card>
+
+			<div ref={peopleRef}>
+				{who ? (
+					<PeopleByEvent
+						event={who}
+						onEvent={setWho}
+						onClose={() => setWho(null)}
+						campaigns={campaigns.data.campaigns}
+						byId={byId}
+					/>
+				) : null}
+			</div>
 
 			<CampaignStats
 				campaigns={campaigns.data.campaigns}
@@ -152,6 +186,140 @@ export function UnifersOverview() {
 			/>
 			<Mailboxes />
 		</div>
+	);
+}
+
+function PeopleByEvent({
+	event,
+	onEvent,
+	onClose,
+	campaigns,
+	byId,
+}: {
+	event: PeopleEvent;
+	onEvent: (event: PeopleEvent) => void;
+	onClose: () => void;
+	campaigns: CampaignAnalytics["campaign"][];
+	byId: ReadonlyMap<number, CampaignAnalytics>;
+}) {
+	const href = useWorkspaceUrl();
+	const withEvent = campaigns.filter(
+		(campaign) => (byId.get(campaign.id)?.email[event] ?? 0) > 0,
+	);
+	const results = useQueries({
+		queries: withEvent.map((campaign) => ({
+			queryKey: unifersKeys.leads(campaign.id, event, 0),
+			queryFn: () => campaignsApi.leads(campaign.id, event, 0),
+			refetchInterval: UNIFERS.refresh.listMs,
+		})),
+	});
+	const loading = results.some((result) => result.isPending);
+	const failed = results.filter((result) => result.isError).length;
+	const rows = withEvent.flatMap((campaign, index) =>
+		(results[index]?.data?.leads ?? []).map((lead) => ({ campaign, lead })),
+	);
+	const cut = withEvent.filter(
+		(_, index) =>
+			(results[index]?.data?.total ?? 0) >
+			(results[index]?.data?.leads.length ?? 0),
+	);
+	const label = LEAD_EVENT_LABEL[event].toLowerCase();
+	const campaignHref = (id: number) =>
+		href(`/outreach/campaigns/${unifersRouteId(id)}?event=${event}`);
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Who {label}</CardTitle>
+				<CardDescription>
+					People who {label} an email, across the campaigns above. Click a
+					person or a campaign to open that campaign on its {label} list.
+				</CardDescription>
+				<CardAction>
+					<Button variant="ghost" size="sm" onClick={onClose}>
+						Hide
+					</Button>
+				</CardAction>
+			</CardHeader>
+			<CardContent className="flex flex-col gap-4">
+				<Tabs
+					value={event}
+					onValueChange={(next) => {
+						const match = PEOPLE_EVENTS.find((item) => item === next);
+						if (match) onEvent(match);
+					}}
+				>
+					<TabsList>
+						{PEOPLE_EVENTS.map((item) => (
+							<TabsTrigger key={item} value={item}>
+								{LEAD_EVENT_LABEL[item]}
+							</TabsTrigger>
+						))}
+					</TabsList>
+				</Tabs>
+				{failed > 0 ? (
+					<p className="text-destructive text-xs">
+						Unifers did not return the people of {COUNT.format(failed)}{" "}
+						campaigns. They are left out.
+					</p>
+				) : null}
+				{cut.length > 0 ? (
+					<p className="text-muted-foreground text-xs">
+						Each campaign shows its first {COUNT.format(UNIFERS.leadsPageSize)}{" "}
+						people here. Open{" "}
+						{cut.map((campaign) => `“${campaign.name}”`).join(", ")} to see
+						everyone.
+					</p>
+				) : null}
+				{loading && rows.length === 0 ? (
+					<Skeleton className="h-24 w-full" />
+				) : rows.length === 0 ? (
+					<p className="text-muted-foreground text-xs">
+						Nobody has {label} an email yet.
+					</p>
+				) : (
+					<SimpleTable
+						columns={[
+							{ id: "person", header: "Person" },
+							{ id: "email", header: "Email" },
+							{ id: "campaign", header: "Campaign" },
+							{ id: "steps", header: "Which email" },
+						]}
+					>
+						{rows.map(({ campaign, lead }) => (
+							<SimpleTableRow key={`${campaign.id}-${lead.email}`}>
+								<TableCell className="max-w-56 px-3">
+									<TextLink asChild variant="quiet">
+										<NextLink
+											href={campaignHref(campaign.id)}
+											className="truncate font-medium"
+										>
+											{lead.name || lead.email}
+										</NextLink>
+									</TextLink>
+								</TableCell>
+								<TableCell className="px-3 text-muted-foreground text-xs">
+									{lead.email}
+								</TableCell>
+								<TableCell className="max-w-64 px-3">
+									<TextLink asChild variant="quiet">
+										<NextLink
+											href={campaignHref(campaign.id)}
+											className="truncate"
+										>
+											{campaign.name}
+										</NextLink>
+									</TextLink>
+								</TableCell>
+								<TableCell className="px-3 text-muted-foreground text-xs">
+									{lead.steps.join(", ") || "—"}
+								</TableCell>
+							</SimpleTableRow>
+						))}
+					</SimpleTable>
+				)}
+			</CardContent>
+		</Card>
 	);
 }
 

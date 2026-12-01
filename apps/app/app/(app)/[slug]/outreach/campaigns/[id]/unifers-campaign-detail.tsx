@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from "@crm/ui/components/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@crm/ui/components/toggle-group";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import NextLink from "next/link";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { LocalDateTime } from "@/components/local-date-time";
@@ -59,7 +60,6 @@ import {
 	type CampaignAction,
 	type CampaignAnalytics,
 	LEAD_EVENTS,
-	type LeadEvent,
 } from "@/lib/unifers/schemas";
 import { UNIFERS } from "@/lib/unifers/unifers-config";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
@@ -333,7 +333,10 @@ function LeadsByEvent({
 }) {
 	const trpc = useTRPC();
 	const href = useWorkspaceUrl();
-	const [event, setEvent] = useState<LeadEvent>("replied");
+	const [event, setEvent] = useQueryState(
+		"event",
+		parseAsStringLiteral(LEAD_EVENTS).withDefault("replied"),
+	);
 	const [page, setPage] = useState(1);
 	const [replying, setReplying] = useState<ReplyTarget | null>(null);
 	const [filter, setFilter] = useState<ReplyFilter>("all");

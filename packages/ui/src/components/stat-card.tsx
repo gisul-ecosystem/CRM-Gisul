@@ -62,17 +62,41 @@ function StatCard({
 	description,
 	className,
 	children,
+	onPress,
+	pressed,
 	...props
 }: Omit<React.ComponentProps<"div">, "title"> & {
 	label?: React.ReactNode;
 	value: React.ReactNode;
 	delta?: StatDelta;
 	description?: React.ReactNode;
+	onPress?: () => void;
+	pressed?: boolean;
 }) {
+	const interactive = onPress
+		? {
+				role: "button",
+				tabIndex: 0,
+				"aria-pressed": pressed ?? false,
+				onClick: onPress,
+				onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+					if (event.key === "Enter" || event.key === " ") {
+						event.preventDefault();
+						onPress();
+					}
+				},
+			}
+		: {};
 	return (
 		<div
 			data-slot="stat-card"
-			className={cn("flex flex-col gap-2.5 p-4 md:p-6", className)}
+			className={cn(
+				"flex flex-col gap-2.5 p-4 md:p-6",
+				onPress &&
+					"cursor-pointer outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/50 aria-pressed:bg-muted",
+				className,
+			)}
+			{...interactive}
 			{...props}
 		>
 			{label != null ? (
