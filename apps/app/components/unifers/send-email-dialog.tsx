@@ -35,6 +35,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { EmailTemplateControls } from "@/components/unifers/email-templates";
 import { useUnifersHealth } from "@/components/unifers/unifers-page";
 import { useTRPC } from "@/lib/trpc/client";
 import { campaignsApi } from "@/lib/unifers/api";
@@ -388,6 +389,14 @@ export function SendEmailDialog({
 								about {recipient.name}. You can also type the email yourself.
 							</FieldDescription>
 						</Field>
+						<EmailTemplateControls
+							subject={subject}
+							body={body}
+							onApply={(content) => {
+								setSubject(content.subject);
+								setBody(content.body);
+							}}
+						/>
 						<Field>
 							<FieldLabel htmlFor={ids.subject}>Subject</FieldLabel>
 							<Input
@@ -405,7 +414,7 @@ export function SendEmailDialog({
 								value={body}
 								disabled={draft.isPending}
 								onChange={setBody}
-								linkColors={UNIFERS.linkColors}
+								colors={UNIFERS.linkColors}
 							/>
 						</Field>
 						<Field orientation="horizontal">
@@ -443,7 +452,7 @@ export function SendEmailDialog({
 										value={followUpBody}
 										disabled={draft.isPending}
 										onChange={setFollowUpBody}
-										linkColors={UNIFERS.linkColors}
+										colors={UNIFERS.linkColors}
 									/>
 								</Field>
 							</>

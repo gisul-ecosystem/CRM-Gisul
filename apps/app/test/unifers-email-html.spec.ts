@@ -94,6 +94,36 @@ describe("campaign email bodies from the visual editor", () => {
 		).toBe(false);
 	});
 
+	it("sends lists, strikethrough and coloured text as HTML", () => {
+		const html =
+			'<p>What you get:</p><ul><li><p>NVMe storage</p></li><li><p><span style="color: #006B4F">Root access</span></p></li></ul><p><s>Old price</s> New price</p>';
+		expect(emailIsFormatted(html)).toBe(true);
+		expect(bodyForUnifers(html, NO_ENDING)).toBe(
+			'What you get:<br><ul><li>NVMe storage</li><li><span style="color: #006B4F">Root access</span></li></ul><s>Old price</s> New price',
+		);
+		expect(emailText(html)).toBe(
+			"What you get:\n• NVMe storage\n• Root access\nOld price New price",
+		);
+	});
+
+	it("signs a list email after the last line", () => {
+		expect(
+			bodyForUnifers("<ul><li><p>One</p></li></ul><p></p>", {
+				name: "Asha",
+				footer: "",
+			}),
+		).toBe("<ul><li>One</li></ul><br>Regards,<br>Asha");
+	});
+
+	it("reads an old plain-text footer saved before the editor", () => {
+		expect(
+			bodyForUnifers("<p>Read <u>this</u>.</p>", {
+				name: null,
+				footer: "Racko\nracko.ai",
+			}),
+		).toBe("Read <u>this</u>.<br><br>Racko<br>racko.ai");
+	});
+
 	it("treats an empty editor as no body", () => {
 		expect(emailHasText("<p></p>")).toBe(false);
 		expect(emailHasText("<p>&nbsp;</p>")).toBe(false);

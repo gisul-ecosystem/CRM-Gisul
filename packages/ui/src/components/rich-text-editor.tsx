@@ -22,6 +22,8 @@ import {
 } from "@crm/ui/components/toggle-group";
 import { cn } from "@crm/ui/lib/utils";
 import Link from "@tiptap/extension-link";
+import { Color, TextStyle } from "@tiptap/extension-text-style";
+import { Fragment, Slice } from "@tiptap/pm/model";
 import { NodeSelection } from "@tiptap/pm/state";
 import {
 	type Editor,
@@ -32,15 +34,71 @@ import {
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
+	BaselineIcon,
 	BoldIcon,
 	ItalicIcon,
 	LinkIcon,
+	ListIcon,
+	ListOrderedIcon,
 	RectangleHorizontalIcon,
+	StrikethroughIcon,
 	UnderlineIcon,
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 export type RichTextColor = { label: string; value: string };
+
+const PASTE = {
+	spacedBlocks: new Set([
+		"P",
+		"H1",
+		"H2",
+		"H3",
+		"H4",
+		"H5",
+		"H6",
+		"UL",
+		"OL",
+		"BLOCKQUOTE",
+		"TABLE",
+	]),
+	wrappers: new Set(["BODY", "DIV", "B", "SECTION", "ARTICLE", "MAIN"]),
+	noBottomMargin: /margin-bottom:\s*0(?![.\d]*[1-9])/i,
+	plainBlack: /^(#000(000)?|rgb\(0,\s*0,\s*0\)|black|windowtext)$/i,
+} as const;
+
+function dropBlackText(root: HTMLElement) {
+	for (const element of Array.from(root.querySelectorAll<HTMLElement>("[style]"))) {
+		if (PASTE.plainBlack.test(element.style.color.trim())) {
+			element.style.removeProperty("color");
+		}
+	}
+}
+
+function spaceBlocks(parent: Element, document: Document) {
+	const children = Array.from(parent.children);
+	children.forEach((child, index) => {
+		if (PASTE.wrappers.has(child.tagName)) spaceBlocks(child, document);
+		const next = children[index + 1];
+		if (
+			next &&
+			PASTE.spacedBlocks.has(child.tagName) &&
+			PASTE.spacedBlocks.has(next.tagName) &&
+			child.textContent?.trim() &&
+			!PASTE.noBottomMargin.test(child.getAttribute("style") ?? "")
+		) {
+			child.after(document.createElement("p"));
+		}
+	});
+}
+
+function cleanPastedHtml(html: string): string {
+	if (typeof DOMParser === "undefined") return html;
+	const document = new DOMParser().parseFromString(html, "text/html");
+	dropBlackText(document.body);
+	spaceBlocks(document.body, document);
+	return document.body.innerHTML;
+}
 
 type LinkStyle = { color: string; underline: boolean };
 
@@ -197,7 +255,7 @@ type RichTextEditorProps = {
 	id?: string;
 	value: string;
 	onChange: (html: string) => void;
-	linkColors: readonly RichTextColor[];
+	colors: readonly RichTextColor[];
 	insertables?: readonly string[];
 	disabled?: boolean;
 	"aria-invalid"?: boolean;
@@ -207,7 +265,7 @@ function RichTextEditor({
 	id,
 	value,
 	onChange,
-	linkColors,
+	colors,
 	insertables = [],
 	disabled = false,
 	"aria-invalid": invalid,
@@ -218,17 +276,14 @@ function RichTextEditor({
 		extensions: [
 			StarterKit.configure({
 				heading: false,
-				bulletList: false,
-				orderedList: false,
-				listItem: false,
-				listKeymap: false,
 				blockquote: false,
 				codeBlock: false,
 				code: false,
 				horizontalRule: false,
-				strike: false,
 				link: false,
 			}),
+			TextStyle,
+			Color,
 			StyledLink.configure({
 				openOnClick: false,
 				autolink: false,
@@ -251,8 +306,21 @@ function RichTextEditor({
 				...(invalid ? { "aria-invalid": "true" } : {}),
 				class: cn(
 					textareaVariants(),
-					"min-h-40 flex-col whitespace-pre-wrap break-words [&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-ring [&_p]:min-h-[1lh]",
+					"min-h-40 flex-col whitespace-pre-wrap break-words [&_.ProseMirror-selectednode]:outline-2 [&_.ProseMirror-selectednode]:outline-ring [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:min-h-[1lh] [&_ul]:list-disc [&_ul]:pl-5",
 				),
+			},
+			transformPastedHTML: cleanPastedHtml,
+			clipboardTextParser: (text, _context, _plain, view) => {
+				const { schema } = view.state;
+				const paragraph = schema.nodes.paragraph;
+				if (!paragraph) return Slice.empty;
+				const paragraphs = text
+					.replace(/\r\n?/g, "\n")
+					.split("\n")
+					.map((line) =>
+						paragraph.create(null, line ? schema.text(line) : undefined),
+					);
+				return new Slice(Fragment.from(paragraphs), 1, 1);
 			},
 		},
 		onUpdate: ({ editor: current }) => onChange(current.getHTML()),
@@ -275,6 +343,10 @@ function RichTextEditor({
 			bold: current?.isActive("bold") ?? false,
 			italic: current?.isActive("italic") ?? false,
 			underline: current?.isActive("underline") ?? false,
+			strike: current?.isActive("strike") ?? false,
+			bullets: current?.isActive("bulletList") ?? false,
+			numbers: current?.isActive("orderedList") ?? false,
+			color: String(current?.getAttributes("textStyle").color ?? ""),
 			link: current?.isActive("link") ?? false,
 			button: current?.isActive("emailButton") ?? false,
 		}),
@@ -312,11 +384,50 @@ function RichTextEditor({
 				>
 					<UnderlineIcon />
 				</Toggle>
+				<Toggle
+					size="sm"
+					aria-label="Strikethrough"
+					disabled={!editor || disabled}
+					pressed={active?.strike ?? false}
+					onPressedChange={() => editor?.chain().focus().toggleStrike().run()}
+				>
+					<StrikethroughIcon />
+				</Toggle>
+				<Toggle
+					size="sm"
+					aria-label="Bulleted list"
+					disabled={!editor || disabled}
+					pressed={active?.bullets ?? false}
+					onPressedChange={() =>
+						editor?.chain().focus().toggleBulletList().run()
+					}
+				>
+					<ListIcon />
+				</Toggle>
+				<Toggle
+					size="sm"
+					aria-label="Numbered list"
+					disabled={!editor || disabled}
+					pressed={active?.numbers ?? false}
+					onPressedChange={() =>
+						editor?.chain().focus().toggleOrderedList().run()
+					}
+				>
+					<ListOrderedIcon />
+				</Toggle>
+				{editor ? (
+					<TextColorControl
+						editor={editor}
+						current={active?.color ?? ""}
+						colors={colors}
+						disabled={disabled}
+					/>
+				) : null}
 				{editor ? (
 					<LinkControl
 						editor={editor}
 						editing={active?.link ?? false}
-						colors={linkColors}
+						colors={colors}
 						disabled={disabled}
 					/>
 				) : null}
@@ -324,7 +435,7 @@ function RichTextEditor({
 					<ButtonControl
 						editor={editor}
 						editing={active?.button ?? false}
-						colors={linkColors}
+						colors={colors}
 						disabled={disabled}
 					/>
 				) : null}
@@ -345,6 +456,77 @@ function RichTextEditor({
 			</div>
 			<EditorContent editor={editor} />
 		</div>
+	);
+}
+
+function TextColorControl({
+	editor,
+	current,
+	colors,
+	disabled,
+}: {
+	editor: Editor;
+	current: string;
+	colors: readonly RichTextColor[];
+	disabled: boolean;
+}) {
+	const [open, setOpen] = useState(false);
+	const pick = (color: string | null) => {
+		const chain = editor.chain().focus();
+		(color ? chain.setColor(color) : chain.unsetColor()).run();
+		setOpen(false);
+	};
+	return (
+		<Popover open={open} onOpenChange={setOpen}>
+			<PopoverTrigger asChild>
+				<Toggle
+					size="sm"
+					aria-label="Text colour"
+					pressed={current !== ""}
+					disabled={disabled}
+				>
+					<BaselineIcon />
+				</Toggle>
+			</PopoverTrigger>
+			<PopoverContent align="start">
+				<FieldGroup>
+					<Field>
+						<FieldLabel>Text colour</FieldLabel>
+						<ToggleGroup
+							type="single"
+							variant="outline"
+							size="sm"
+							value={current}
+							onValueChange={(color) => pick(color || null)}
+						>
+							{colors.map((color) => (
+								<ToggleGroupItem
+									key={color.value}
+									value={color.value}
+									aria-label={color.label}
+									title={color.label}
+								>
+									<span
+										className="size-3 rounded-sm"
+										style={{ backgroundColor: color.value }}
+									/>
+								</ToggleGroupItem>
+							))}
+						</ToggleGroup>
+					</Field>
+					<div>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => pick(null)}
+						>
+							Default colour
+						</Button>
+					</div>
+				</FieldGroup>
+			</PopoverContent>
+		</Popover>
 	);
 }
 

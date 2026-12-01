@@ -32,6 +32,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { ConnectMailboxDialog } from "@/components/unifers/connect-mailbox-dialog";
+import { EmailTemplateControls } from "@/components/unifers/email-templates";
 import {
 	UnifersPage,
 	useUnifersHealth,
@@ -350,7 +351,7 @@ function WizardBody() {
 							id={ids.footer}
 							value={footer}
 							onChange={changeFooter}
-							linkColors={UNIFERS.linkColors}
+							colors={UNIFERS.linkColors}
 							aria-invalid={footerTooLong}
 						/>
 						<FieldDescription>
@@ -654,6 +655,11 @@ function StepEditor({
 					/>
 				</Field>
 			) : null}
+			<EmailTemplateControls
+				subject={step.subject}
+				body={step.body}
+				onApply={(content) => onChange(content)}
+			/>
 			<Field>
 				<FieldLabel htmlFor={`${id}-subject`}>Subject</FieldLabel>
 				<Input
@@ -668,7 +674,7 @@ function StepEditor({
 					id={`${id}-body`}
 					value={step.body}
 					onChange={(body) => onChange({ body })}
-					linkColors={UNIFERS.linkColors}
+					colors={UNIFERS.linkColors}
 					insertables={UNIFERS.placeholders}
 				/>
 				{signature && !step.body.includes(UNIFERS.senderPlaceholder) ? (

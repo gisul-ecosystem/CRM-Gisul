@@ -179,7 +179,7 @@ function ReplyForm({ target }: { target: ReplyTarget }) {
 						id={ids.body}
 						value={body}
 						onChange={setBody}
-						linkColors={UNIFERS.linkColors}
+						colors={UNIFERS.linkColors}
 						disabled={send.isPending}
 					/>
 				</Field>

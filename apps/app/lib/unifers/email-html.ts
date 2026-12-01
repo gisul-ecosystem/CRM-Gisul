@@ -1,9 +1,10 @@
 import { signEmail } from "./campaign-draft";
 import { UNIFERS } from "./unifers-config";
 
-const PARAGRAPH = /<p\b[^>]*>([\s\S]*?)<\/p>/gi;
-const BREAK = /<br\s*\/?>/gi;
-const FORMATTING = /<(a|strong|b|em|i|u)\b/i;
+const TAG = /^\s*<(p|ul|ol|h[1-6]|blockquote)\b/i;
+const FORMATTING =
+	/<(a|strong|b|em|i|u|s|strike|del|span|mark|ul|ol|li|h[1-6]|blockquote)\b/i;
+const EMPTY_TAIL = /(?:<p\b[^>]*>(?:\s|&nbsp;| |<br\s*\/?>)*<\/p>)+$/i;
 const ENTITIES: Record<string, string> = {
 	"&amp;": "&",
 	"&lt;": "<",
@@ -21,21 +22,8 @@ function escapeHtml(text: string): string {
 		.replace(/"/g, "&quot;");
 }
 
-function plainText(inner: string): string {
-	return inner
-		.replace(BREAK, "\n")
-		.replace(/<[^>]+>/g, "")
-		.replace(
-			/&(amp|lt|gt|quot|#39|nbsp);/g,
-			(entity) => ENTITIES[entity] ?? entity,
-		)
-		.replace(/ /g, " ");
-}
-
-function lines(html: string): string[] {
-	const found = [...html.matchAll(PARAGRAPH)].map((match) => match[1] ?? "");
-	if (found.length) return found;
-	return html ? html.split(/\r?\n/).map(escapeHtml) : [];
+function isHtml(value: string): boolean {
+	return TAG.test(value);
 }
 
 export function textToEmailHtml(text: string): string {
@@ -45,8 +33,27 @@ export function textToEmailHtml(text: string): string {
 		.join("");
 }
 
+function editorHtml(value: string): string {
+	return isHtml(value) ? value : textToEmailHtml(value);
+}
+
+function withoutEmptyTail(html: string): string {
+	return html.replace(EMPTY_TAIL, "");
+}
+
 export function emailText(html: string): string {
-	return lines(html).map(plainText).join("\n");
+	if (!isHtml(html)) return html;
+	return html
+		.replace(/<\/p>\s*<\/li>/gi, "</li>")
+		.replace(/<li\b[^>]*>(?:\s*<p\b[^>]*>)?/gi, "• ")
+		.replace(/<\/(p|li|h[1-6])>|<br\s*\/?>/gi, "\n")
+		.replace(/<[^>]+>/g, "")
+		.replace(
+			/&(amp|lt|gt|quot|#39|nbsp);/g,
+			(entity) => ENTITIES[entity] ?? entity,
+		)
+		.replace(/ /g, " ")
+		.replace(/\n$/, "");
 }
 
 export function emailHasText(html: string): boolean {
@@ -54,13 +61,7 @@ export function emailHasText(html: string): boolean {
 }
 
 export function emailIsFormatted(html: string): boolean {
-	return lines(html).some((line) => FORMATTING.test(line));
-}
-
-function withoutTrailingBlanks(parts: string[]): string[] {
-	let last = parts.length;
-	while (last > 0 && plainText(parts[last - 1] ?? "").trim() === "") last--;
-	return parts.slice(0, last);
+	return isHtml(html) && FORMATTING.test(html);
 }
 
 function paragraphs(parts: string[]): string {
@@ -70,38 +71,47 @@ function paragraphs(parts: string[]): string {
 export type EmailEnding = { name: string | null; footer: string };
 
 export function signedEmailHtml(html: string, ending: EmailEnding): string {
-	const body = lines(html);
-	const footer = withoutTrailingBlanks(lines(ending.footer));
-	const text = body.map(plainText).join("\n");
-	const footerText = footer.map(plainText).join("\n").trim();
-	if (!emailIsFormatted(html) && !emailIsFormatted(ending.footer)) {
+	const body = editorHtml(html);
+	const footer = withoutEmptyTail(editorHtml(ending.footer));
+	const text = emailText(body);
+	const footerText = emailText(footer).trim();
+	if (!emailIsFormatted(body) && !emailIsFormatted(footer)) {
 		return textToEmailHtml(
 			signEmail(text, { name: ending.name, footer: footerText }),
 		);
 	}
-	const signed = withoutTrailingBlanks(body);
+	const signed = withoutEmptyTail(body);
 	const base = text.trimEnd();
-	if (footerText && base.endsWith(footerText)) return paragraphs(signed);
+	if (footerText && base.endsWith(footerText)) return signed;
 	const signature = ending.name
 		? [escapeHtml(UNIFERS.signOff), escapeHtml(ending.name)]
 		: [];
-	const signatureText = signature.map(plainText).join("\n");
+	const signatureText = `${UNIFERS.signOff}\n${ending.name ?? ""}`;
 	const named =
 		!signature.length ||
 		base.includes(UNIFERS.senderPlaceholder) ||
 		base.endsWith(signatureText);
-	const out = [...signed];
-	if (!named) out.push(...(out.length ? [""] : ["", ""]), ...signature);
-	if (footer.length) {
+	const parts = [signed];
+	const hasContent = signed !== "";
+	if (!named) {
+		parts.push(paragraphs([...(hasContent ? [""] : ["", ""]), ...signature]));
+	}
+	if (footerText) {
 		const underName =
 			signature.length > 0 && (!named || base.endsWith(signatureText));
-		out.push(...(underName || !out.length ? [] : [""]), ...footer);
+		if (!underName && (hasContent || !named)) parts.push(paragraphs([""]));
+		parts.push(footer);
 	}
-	return paragraphs(out);
+	return parts.join("");
 }
 
 export function emailHtml(html: string): string {
-	return withoutTrailingBlanks(lines(html)).join("<br>");
+	return withoutEmptyTail(editorHtml(html))
+		.replace(/<li\b([^>]*)>\s*<p\b[^>]*>/gi, "<li$1>")
+		.replace(/<\/p>\s*<\/li>/gi, "</li>")
+		.replace(/<p\b[^>]*>/gi, "")
+		.replace(/<\/p>/gi, "<br>")
+		.replace(/<br>$/, "");
 }
 
 export function emailBody(html: string): string {
