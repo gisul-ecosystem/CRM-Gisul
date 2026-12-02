@@ -10,12 +10,12 @@ from . import profile as _profile
 from .geo import country_names
 
 # Target countries when .env has no COUNTRIES line
-DEFAULT_COUNTRIES = {_profile.GPU: "India,Malaysia,Singapore,Thailand,Indonesia",
-                     _profile.TRAINING: "India,Malaysia,Singapore,Thailand,Indonesia",
+DEFAULT_COUNTRIES = {_profile.GPU: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
+                     _profile.TRAINING: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
                      _profile.COMPETITORS: "India",
-                     _profile.GAMING: "India,Malaysia,Singapore,Thailand,Indonesia",
-                     _profile.AAPTOR: "India,Malaysia,Singapore,Thailand,Indonesia",
-                     _profile.KANONKODE: "India,Malaysia,Singapore,Thailand,Indonesia"}
+                     _profile.GAMING: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
+                     _profile.AAPTOR: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
+                     _profile.KANONKODE: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates"}
 
 
 def _load_dotenv(path: Path = Path(".env"), skip=frozenset()) -> None:

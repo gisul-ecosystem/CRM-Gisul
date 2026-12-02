@@ -33,7 +33,7 @@ from .sources import rival_directories, rivals
 from .store import (DISCOVERED, EMAIL_FOUND, NO_CONTACT, PEOPLE_FOUND, SCRAPED, VERIFIED,
                     Store)
 from .util import ESTABLISHED, TimeLimit, extract_domain, is_blocked, person_key, time_limit
-from .verify import Verifier
+from .verify import INVALID, VALID, Verifier
 
 log = logging.getLogger(__name__)
 
@@ -619,6 +619,7 @@ def people_stage(s: Settings, store: Store, fetcher: Fetcher) -> dict:
 # Raise when the rules for picking an address change: companies left without one under the old
 # rules get one more pass, if their site shows an address the new rules accept.
 EMAIL_RULES_VERSION = 2
+GUESS = "pattern-guess"  # an address built from the person's name; kept only when a mailbox check says valid
 
 
 def _recheck_rows(store: Store) -> list:
@@ -657,7 +658,7 @@ def emails_stage(s: Settings, store: Store) -> dict:
                     cands, src, typ = [m], "website", "personal"
                 else:
                     cands = em.pattern_candidates(row["full_name"], domain, s.max_candidates)
-                    src, typ = "pattern-guess", "personal"
+                    src, typ = GUESS, "personal"
             if not cands and generic:
                 cands, src, typ = [generic[0]], "website", "generic"
         else:
@@ -691,6 +692,8 @@ def _verify_row(verifier: Verifier, domain: str, cands: list, src: str, typ: str
     """(email, status, src, typ) for one row. Network only: safe in a worker thread. Each address
     is checked against its own mail domain (info@acme.com for acme.ae, a Gmail address)."""
     email, status = verifier.verify(em.mail_domain(cands[0]) if cands else domain, cands)
+    if email and src == GUESS and status != VALID:
+        email, status = "", INVALID
     if not email and typ == "personal":  # fall back to a generic company mailbox
         generic = em.rank_generic(site, domain)
         if generic:
@@ -713,8 +716,29 @@ def _verify_domain(verifier: Verifier, jobs: list) -> list:
     return out
 
 
+def _drop_unconfirmed_guesses(store: Store) -> int:
+    """Leads stored before guesses had to be confirmed: clear a guessed address that no mailbox
+    check said was valid, and check the company's published mailbox instead (else no email)."""
+    df = store.df
+    mask = (df["email_source"] == GUESS) & (df["verified_status"] != VALID) & (df["email"] != "")
+    work = store.state.get("work", {})
+    for i in df.index[mask]:
+        domain = df.at[i, "domain"]
+        site = [e for e, _ in work.get(domain, {}).get("emails", [])]
+        generic = em.rank_generic(site, domain) or em.free_mail_fallback(site)
+        if generic:
+            store.set(i, email="", email_candidates=generic[0], email_source="website", email_type="generic",
+                      verified_status="", status=EMAIL_FOUND)
+        else:
+            store.set(i, email="", verified_status=INVALID, status=NO_CONTACT)
+    if mask.any():
+        log.info("verify: cleared %d guessed addresses that no mailbox check confirmed", int(mask.sum()))
+    return int(mask.sum())
+
+
 def verify_stage(s: Settings, store: Store) -> dict:
     verifier = Verifier(s, store.state)
+    _drop_unconfirmed_guesses(store)
     counts = {"valid": 0, "risky": 0, "unverified": 0, "invalid": 0}
     # every person of the companies read this round (up to MAX_PEOPLE each), not one per company
     todo = store.indices_with_status([EMAIL_FOUND])[: s.batch_size * max(max_people(s), 3)]
@@ -743,7 +767,7 @@ def verify_stage(s: Settings, store: Store) -> dict:
         row = store.df.loc[i]
         email, status, src, typ = res
         if email:
-            if src == "pattern-guess" and status == "valid":
+            if src == GUESS and status == VALID:
                 src = "pattern-verified"
             store.set(i, email=email, verified_status=status, email_source=src, email_type=typ,
                       status=VERIFIED)

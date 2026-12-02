@@ -27,6 +27,10 @@ discover -> scrape -> people -> emails -> verify -> score -> leads.xlsx
    Hacker News.
 2. **Scrape.** Reads each company's website for people, emails and phones.
 3. **Verify.** Checks each email with an MX lookup, and with Reacher when it runs.
+   A guessed address (built from a person's name, `email_source` `pattern-guess`) is kept only
+   when Reacher says `valid`. Otherwise the lead takes the company's published mailbox, or
+   has no email. Each verify stage first clears guesses stored before this rule
+   (`_drop_unconfirmed_guesses`). Published addresses (website, GitHub) are kept unverified.
 4. **Score.** A lead at or above `MIN_SCORE` is `ready=yes`.
 
 There are six **profiles**, each with its own data, settings and sources, grouped
@@ -288,7 +292,8 @@ Both compose files start it as `leads-pipeline` and `leads-reacher`, under the
 - **`leads-pipeline` listens on `127.0.0.1:8502`** on the host. The CRM reaches it
   as `http://leads-pipeline:8501` inside Docker.
 - **Reacher needs outbound port 25.** Most cloud servers block it. Without it,
-  emails get only the MX check. Set `LEADS_REACHER_HELLO_NAME` and
+  emails get only the MX check. Guessed personal addresses are then never stored, so leads
+  carry only published addresses. Set `LEADS_REACHER_HELLO_NAME` and
   `LEADS_REACHER_FROM_EMAIL` to your own domain; nothing is sent from them.
 - **The image follows `CRM_IMAGE_TAG`.** `docker-publish.yml` and
   `docker-publish-dev.yml` publish `gisuldocker/leads-pipeline` with the CRM
@@ -337,18 +342,23 @@ and set `LEADS_PIPELINE_URL="http://127.0.0.1:8501"` in the CRM's `.env`.
 Every lead generation pipeline (GPU, Training, Competitor clients and Partner research) offers the
 same 10 countries: India, Malaysia, Singapore, Thailand, Indonesia, United Arab Emirates, Saudi
 Arabia, Qatar, Australia and United States. Each pipeline keeps its own default selection.
+The GPU, Training, Gaming, Aaptor and KanonKode defaults are India, Malaysia, Singapore, Thailand,
+Indonesia and the United Arab Emirates; Competitor clients default to India (`DEFAULT_COUNTRIES`).
 
 `leads/geo.py` (`COUNTRIES`) holds them for the GPU, Training and Competitor profiles. Each has its
 domain ending, phone code, cities, places (English and Arabic for the Gulf) and
 company-registration markers (FZ-LLC, DMCC, a Saudi C.R. number, QFC, an Australian ABN or Pty
 Ltd, a US EIN or Delaware corporation). `GULF` is United Arab Emirates, Saudi Arabia and Qatar.
-Pick them in the Countries choice of a run. Search, Maps and Custom search then query their
+The Gulf search cities include the startup hubs (Dubai Internet City, DIFC, Dubai Silicon Oasis,
+ADGM, Masdar City, KAUST, Lusail), so each hub gets its own searches. Pick them in the Countries choice of a run. Search, Maps and Custom search then query their
 cities, and the country check reads `.ae`, `+971` and the other markers.
 
 `GULF_SKIP` in `sources/search.py` drops Gulf job boards, news sites and directories;
 `AU_US_SKIP` does the same for Australia and the United States. The GPU
 profile also reads two Gulf incubators in `incubators.csv`: in5 (plain HTML) and Hub71 (needs
 `RENDER_JS=1`). Both use `india=check`, so each startup's own site decides its country.
+Six Gulf fund portfolios follow (VentureSouq, Oraseya, Cotu, Outliers, Vision Ventures, Plus VC), also
+`india=check`. The Gulf sources tested and found unusable are listed in `incubators.csv`.
 
 The training profile reads the AI CERTs training-partner list in `training_directories.csv`
 (about 300 partners, 14 with a Gulf domain ending). Partners outside the chosen countries are dropped.

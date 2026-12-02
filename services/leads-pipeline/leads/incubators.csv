@@ -84,3 +84,14 @@ Golden Gate Ventures (SG),https://goldengate.vc/portfolio/,check,/portfolio
 # (domain for sale), Flat6Labs, QSTP and C5 (404), AstroLabs (no list), KAUST (list on another host).
 in5 Dubai,https://infive.ae/startups,check,
 Hub71 Abu Dhabi,https://www.hub71.com/startups,check,
+# Gulf funds (added 2026-12-02), each tested with the pipeline's own reader: VentureSouq 100 startup
+# links, Oraseya 56, Cotu 35, Outliers 23, Vision Ventures 16, Plus VC 15. Checked 2026-12-02, not
+# usable: BECO, Global Ventures, MEVP, Raed, Wa'ed (no links), Shorooq, DTEC, Dubai Future
+# Accelerators (no startup list), Nuwa, Techstars Dubai, DIFC FinTech Hive, STV, Sanabil 500, Merak,
+# Impact46, Doha Tech Angels, QDB Scale7 (page not served).
+VentureSouq (UAE),https://www.venturesouq.com/portfolio,check,
+Oraseya Capital (Dubai),https://www.oraseyacapital.com/portfolio,check,
+Cotu Ventures (UAE),https://www.cotu.vc/portfolio,check,
+Outliers VC (Saudi),https://www.outliers.vc/portfolio,check,
+Vision Ventures (Saudi),https://visionventures.vc/portfolio/,check,
+Plus VC (MENA),https://www.plus.vc/portfolio,check,
