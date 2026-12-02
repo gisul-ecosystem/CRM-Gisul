@@ -1412,6 +1412,7 @@ model CrmCampaign {
   name        String
   createdById String?
   replyAlerts Boolean  @default(true)
+  sequence    Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

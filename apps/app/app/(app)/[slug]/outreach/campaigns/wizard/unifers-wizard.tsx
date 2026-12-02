@@ -370,6 +370,7 @@ function WizardBody() {
 							index={index}
 							step={step}
 							signature={signature}
+							footer={footer}
 							onChange={(next) => updateStep(index, next)}
 							onRemove={
 								index === 0
@@ -618,12 +619,14 @@ function StepEditor({
 	index,
 	step,
 	signature,
+	footer,
 	onChange,
 	onRemove,
 }: {
 	index: number;
 	step: SequenceStep;
 	signature: string | null;
+	footer: string;
 	onChange: (next: Partial<SequenceStep>) => void;
 	onRemove?: () => void;
 }) {
@@ -659,6 +662,10 @@ function StepEditor({
 				subject={step.subject}
 				body={step.body}
 				onApply={(content) => onChange(content)}
+				preview={{
+					subject: step.subject,
+					body: bodyForUnifers(step.body, { name: signature, footer }),
+				}}
 			/>
 			<Field>
 				<FieldLabel htmlFor={`${id}-subject`}>Subject</FieldLabel>

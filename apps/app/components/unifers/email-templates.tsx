@@ -24,9 +24,13 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import {
+	EmailPreviewDialog,
+	type PreviewEmail,
+} from "@/components/unifers/email-preview-dialog";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
-import { emailHasText, emailText } from "@/lib/unifers/email-html";
+import { emailBody, emailHasText, emailText } from "@/lib/unifers/email-html";
 
 export type TemplateContent = { subject: string; body: string };
 
@@ -34,11 +38,21 @@ export function EmailTemplateControls({
 	subject,
 	body,
 	onApply,
-}: TemplateContent & { onApply: (content: TemplateContent) => void }) {
+	preview,
+}: TemplateContent & {
+	onApply: (content: TemplateContent) => void;
+	preview?: PreviewEmail;
+}) {
 	return (
 		<div className="flex flex-wrap gap-2">
 			<UseTemplate current={{ subject, body }} onApply={onApply} />
 			<SaveTemplate subject={subject} body={body} />
+			{preview ? (
+				<EmailPreviewDialog
+					email={preview}
+					disabled={!emailHasText(preview.body)}
+				/>
+			) : null}
 		</div>
 	);
 }
@@ -112,6 +126,13 @@ function UseTemplate({
 											{template.subject || emailText(template.body).trim()}
 										</span>
 									</div>
+									<EmailPreviewDialog
+										email={{
+											subject: template.subject,
+											body: emailBody(template.body),
+											note: "The saved template. The sign-off and footer are added when you send. Placeholders show sample values.",
+										}}
+									/>
 									{template.canEdit ? (
 										<Button
 											type="button"

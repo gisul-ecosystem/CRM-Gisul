@@ -85,9 +85,11 @@ async function handler(request: Request): Promise<Response> {
 	}
 
 	if (createsCampaign(path, request.method)) {
-		await recordCrmCampaign(upstream.clone(), session.user.id).catch(
-			() => undefined,
-		);
+		await recordCrmCampaign(
+			upstream.clone(),
+			session.user.id,
+			parseBody(body),
+		).catch(() => undefined);
 	}
 
 	const responseHeaders = new Headers(upstream.headers);

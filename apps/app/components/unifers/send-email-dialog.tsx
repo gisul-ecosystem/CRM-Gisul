@@ -35,6 +35,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { EmailPreviewDialog } from "@/components/unifers/email-preview-dialog";
 import { EmailTemplateControls } from "@/components/unifers/email-templates";
 import { useUnifersHealth } from "@/components/unifers/unifers-page";
 import { useTRPC } from "@/lib/trpc/client";
@@ -396,6 +397,7 @@ export function SendEmailDialog({
 								setSubject(content.subject);
 								setBody(content.body);
 							}}
+							preview={{ subject, body: emailBody(body) }}
 						/>
 						<Field>
 							<FieldLabel htmlFor={ids.subject}>Subject</FieldLabel>
@@ -455,6 +457,16 @@ export function SendEmailDialog({
 										colors={UNIFERS.linkColors}
 									/>
 								</Field>
+								<div>
+									<EmailPreviewDialog
+										label="Preview follow-up"
+										disabled={!emailHasText(followUpBody)}
+										email={{
+											subject: followUpSubject(subject),
+											body: emailBody(followUpBody),
+										}}
+									/>
+								</div>
 							</>
 						) : null}
 					</FieldGroup>

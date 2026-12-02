@@ -13,6 +13,7 @@
 		"./campaign-draft": "./src/campaign-draft.ts",
 		"./reply-alerts": "./src/reply-alerts.ts",
 		"./email-templates": "./src/email-templates.ts",
+		"./campaign-emails": "./src/campaign-emails.ts",
 		"./reply-draft": "./src/reply-draft.ts",
 		"./email-draft": "./src/email-draft.ts",
 		"./eve-stream": "./src/eve-stream.ts",

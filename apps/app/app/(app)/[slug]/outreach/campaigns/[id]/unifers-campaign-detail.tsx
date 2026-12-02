@@ -34,6 +34,7 @@ import {
 	useCrmMatches,
 } from "@/components/unifers/add-to-crm";
 import { CampaignReplyAlerts } from "@/components/unifers/campaign-reply-alerts";
+import { EmailPreviewDialog } from "@/components/unifers/email-preview-dialog";
 import {
 	ReplyDialog,
 	type ReplyTarget,
@@ -72,7 +73,20 @@ import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 const PERCENT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 
-export function UnifersCampaignDetail({ id }: { id: number }) {
+export type SavedEmail = { subject: string; body: string; waitDays: number };
+
+export type SavedEmails =
+	| { kind: "saved"; list: SavedEmail[] }
+	| { kind: "missing" }
+	| { kind: "unreadable"; message: string };
+
+export function UnifersCampaignDetail({
+	id,
+	emails,
+}: {
+	id: number;
+	emails: SavedEmails;
+}) {
 	const analytics = useQuery({
 		queryKey: unifersKeys.analytics(id),
 		queryFn: () => campaignsApi.analytics(id),
@@ -95,13 +109,21 @@ export function UnifersCampaignDetail({ id }: { id: number }) {
 			) : analytics.isError ? (
 				<p className="text-destructive text-xs">{analytics.error.message}</p>
 			) : (
-				<Detail id={id} data={analytics.data} />
+				<Detail id={id} data={analytics.data} emails={emails} />
 			)}
 		</UnifersPage>
 	);
 }
 
-function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
+function Detail({
+	id,
+	data,
+	emails,
+}: {
+	id: number;
+	data: CampaignAnalytics;
+	emails: SavedEmails;
+}) {
 	const trpc = useTRPC();
 	const workspace = useQuery(trpc.workspace.get.queryOptions());
 	const isAdmin = workspace.data?.canChangeRoles ?? false;
@@ -164,6 +186,13 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 			`${PERCENT.format(email.rates.bouncedPctOfSent)}% of sent`,
 		],
 	] as const;
+
+	const saved = emails.kind === "saved" ? emails.list : [];
+	const emailSteps = data.steps.filter((step) => step.type !== "wait");
+	const savedFor = (stepId: string) => {
+		const position = emailSteps.findIndex((step) => step.id === stepId);
+		return position >= 0 ? (saved[position] ?? null) : null;
+	};
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -267,10 +296,19 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 				<CardHeader>
 					<CardTitle>Steps</CardTitle>
 					<CardDescription>
-						Where leads are in the sequence, and how each email did.
+						Where leads are in the sequence, and how each email did. Click
+						Preview to see an email as a lead sees it.
 					</CardDescription>
 				</CardHeader>
-				<CardContent>
+				<CardContent className="flex flex-col gap-3">
+					{emails.kind === "missing" ? (
+						<p className="text-muted-foreground text-xs">
+							The CRM has no copy of these emails. It saves them for campaigns
+							created from the CRM after this update.
+						</p>
+					) : emails.kind === "unreadable" ? (
+						<p className="text-destructive text-xs">{emails.message}</p>
+					) : null}
 					<SimpleTable
 						columns={[
 							{ id: "step", header: "Step" },
@@ -279,6 +317,7 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 							{ id: "opened", header: "Opened", align: "right" },
 							{ id: "replied", header: "Replied", align: "right" },
 							{ id: "bounced", header: "Bounced", align: "right" },
+							{ id: "preview", header: "" },
 						]}
 					>
 						{data.steps.map((step) => (
@@ -303,6 +342,11 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 								<TableCell className="px-3 text-right tabular-nums">
 									{step.email ? COUNT.format(step.email.bounced) : "—"}
 								</TableCell>
+								<TableCell className="px-3 text-right">
+									{step.type === "wait" ? null : (
+										<StepPreview email={savedFor(step.id)} />
+									)}
+								</TableCell>
 							</SimpleTableRow>
 						))}
 					</SimpleTable>
@@ -325,6 +369,19 @@ function Detail({ id, data }: { id: number; data: CampaignAnalytics }) {
 				onClose={() => setCancelling(false)}
 			/>
 		</div>
+	);
+}
+
+function StepPreview({ email }: { email: SavedEmail | null }) {
+	if (!email) return null;
+	return (
+		<EmailPreviewDialog
+			email={{
+				subject: email.subject,
+				body: email.body,
+				note: "The email as sent to Unifers, with the sign-off and footer. Placeholders show sample values.",
+			}}
+		/>
 	);
 }
 

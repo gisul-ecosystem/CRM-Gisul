@@ -72,6 +72,18 @@ export const UNIFERS = {
 		{ label: "Red", value: "#c5221f" },
 		{ label: "Purple", value: "#681da8" },
 	],
+	preview: {
+		lead: {
+			firstName: "Asha",
+			fullName: "Asha Kumar",
+			jobTitle: "CTO",
+			"company.name": "Acme AI",
+			"sender.name": "Your name",
+			"sender.firstName": "You",
+		},
+		documentStyle:
+			"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#111111;background:#ffffff;margin:16px;word-wrap:break-word",
+	},
 	placeholders: [
 		"{{firstName | there}}",
 		"{{fullName}}",
