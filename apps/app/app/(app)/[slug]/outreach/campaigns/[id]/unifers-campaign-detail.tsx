@@ -40,6 +40,7 @@ import {
 } from "@/components/unifers/reply-dialog";
 import { UnifersPage } from "@/components/unifers/unifers-page";
 import { WaitingBadge } from "@/components/unifers/waiting-badge";
+import { downloadText } from "@/lib/download";
 import { COUNT, DATE_TIME } from "@/lib/outreach/format";
 import { useTRPC } from "@/lib/trpc/client";
 import { campaignsApi, repliesApi } from "@/lib/unifers/api";
@@ -48,6 +49,11 @@ import {
 	LEAD_EVENT_LABEL,
 	UNIFERS_CAMPAIGN_STATUS,
 } from "@/lib/unifers/labels";
+import {
+	allCampaignLeads,
+	leadsCsv,
+	leadsCsvFilename,
+} from "@/lib/unifers/leads-csv";
 import {
 	campaignStart,
 	mergeReplies,
@@ -386,6 +392,16 @@ function LeadsByEvent({
 	const crm = useCrmMatches(people);
 	const addToCrm = useAddToCrm(`${LEAD_EVENT_LABEL[event]} in “${name}”`);
 	const notInCrm = people.filter((person) => !crm.contactOf(person.email));
+	const exportLeads = useMutation({
+		mutationFn: () => allCampaignLeads(id, event),
+		onSuccess: (all) => {
+			downloadText(leadsCsvFilename(name, event), leadsCsv(all));
+			toast.success(
+				`Downloaded ${COUNT.format(all.length)} ${LEAD_EVENT_LABEL[event].toLowerCase()} leads.`,
+			);
+		},
+		onError: (error) => toast.error(error.message),
+	});
 	const shownLeads = (leads.data?.leads ?? []).filter(
 		(lead) =>
 			!filtering || replyOf.get(lead.email.toLowerCase())?.waitingOn === "us",
@@ -440,17 +456,32 @@ function LeadsByEvent({
 					) : (
 						<span />
 					)}
-					{notInCrm.length > 0 && !crm.loading ? (
+					<div className="flex flex-wrap gap-2">
 						<Button
 							variant="outline"
 							size="sm"
-							disabled={addToCrm.isPending}
-							onClick={() => addToCrm.mutate(notInCrm)}
+							disabled={exportLeads.isPending || !leads.data?.total}
+							onClick={() => exportLeads.mutate()}
 						>
-							{addToCrm.isPending ? <Spinner data-icon="inline-start" /> : null}
-							Add {COUNT.format(notInCrm.length)} on this page to CRM
+							{exportLeads.isPending ? (
+								<Spinner data-icon="inline-start" />
+							) : null}
+							Download CSV
 						</Button>
-					) : null}
+						{notInCrm.length > 0 && !crm.loading ? (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={addToCrm.isPending}
+								onClick={() => addToCrm.mutate(notInCrm)}
+							>
+								{addToCrm.isPending ? (
+									<Spinner data-icon="inline-start" />
+								) : null}
+								Add {COUNT.format(notInCrm.length)} on this page to CRM
+							</Button>
+						) : null}
+					</div>
 				</div>
 				{leads.isPending ? (
 					<Skeleton className="h-32 w-full rounded-lg" />

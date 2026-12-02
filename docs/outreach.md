@@ -71,6 +71,8 @@ browser ──► CRM app /api/outreach/<path>          (apps/app/app/api/outrea
 
 The Overview has the same **Sent with Outreach Engine / Sent with Unifers** tabs as Campaigns. Unifers has no dashboard endpoint. The Unifers tab lists the newest `UNIFERS.overview.maxCampaigns` campaigns, reads `/campaigns/{id}/analytics` for each started one and adds them up (`campaignTotals` in `lib/unifers/overview.ts`). It also lists the Unifers mailboxes. The Opened, Clicked and Replied cards are buttons (`StatCard` `onPress`): one opens "Who opened/clicked/replied", the first `UNIFERS.leadsPageSize` people of each listed campaign with that event (`/campaigns/{id}/leads?event=`). Each person and campaign links to the campaign with `?event=`, which the campaign detail reads with nuqs to open that list.
 
+On the campaign detail, "Leads by what they did" has a **Download CSV** button. It downloads every lead with the selected event (Sent, Delivered, Opened, Clicked, Replied), not only the shown page. `allCampaignLeads` in `lib/unifers/leads-csv.ts` reads `/campaigns/{id}/leads` page by page (`UNIFERS.leadsPageSize`) until `total`, and removes duplicate emails. The file has Name, Email and Emails columns. Cells that start with `=`, `+`, `-` or `@` get a leading `'`, so a spreadsheet does not run them as formulas.
+
 **Add contact** on Audiences → Contacts adds one person to a list. The engine has
 no single-contact create in the CRM's API map, so the dialog builds a one-row CSV
 (`lib/outreach/single-contact.ts`) and sends it through `/contacts/import/confirm`
