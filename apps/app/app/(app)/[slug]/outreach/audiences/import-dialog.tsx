@@ -425,8 +425,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
 								value={COUNT.format(report.result.created)}
 							/>
 							<StatCard
-								label="Already existed"
+								label="Existing contacts added"
 								value={COUNT.format(report.result.updated)}
+								description="Already in another list. Now in this list too."
 							/>
 							<StatCard
 								label="Duplicates in file"
