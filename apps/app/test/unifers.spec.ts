@@ -3,6 +3,7 @@ import { adminOnly, unifersUrl, upstreamPath } from "../lib/unifers/bridge";
 import {
 	addLeadsInBatches,
 	audienceLeads,
+	audienceSummary,
 	chunks,
 	leadsSummary,
 } from "../lib/unifers/leads";
@@ -254,31 +255,32 @@ describe("leads", () => {
 		expect(chunks([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
 	});
 
+	const contact = (id: number, extra: object = {}) => ({
+		id: String(id),
+		email: `c${id}@x.com`,
+		firstName: "Asha",
+		lastName: id === 1 ? "Rao" : "",
+		company: id === 1 ? "LabCo" : "",
+		title: "",
+		custom: {},
+		listIds: ["L"],
+		status: "active",
+		suppressed: false,
+		engagement: {
+			emailsSent: 0,
+			lastEmailedAt: null,
+			replyCount: 0,
+			lastRepliedAt: null,
+			clickCount: 0,
+			realClickCount: 0,
+			lastClickedAt: null,
+		},
+		createdAt: "2026-11-01T00:00:00Z",
+		updatedAt: "2026-11-01T00:00:00Z",
+		...extra,
+	});
+
 	it("reads an audience list page by page and leaves out people who must not get mail", async () => {
-		const contact = (id: number, extra: object = {}) => ({
-			id: String(id),
-			email: `c${id}@x.com`,
-			firstName: "Asha",
-			lastName: id === 1 ? "Rao" : "",
-			company: id === 1 ? "LabCo" : "",
-			title: "",
-			custom: {},
-			listIds: ["L"],
-			status: "active",
-			suppressed: false,
-			engagement: {
-				emailsSent: 0,
-				lastEmailedAt: null,
-				replyCount: 0,
-				lastRepliedAt: null,
-				clickCount: 0,
-				realClickCount: 0,
-				lastClickedAt: null,
-			},
-			createdAt: "2026-11-01T00:00:00Z",
-			updatedAt: "2026-11-01T00:00:00Z",
-			...extra,
-		});
 		const pages = [
 			[contact(1), contact(2, { status: "unsubscribed" })],
 			[contact(3, { suppressed: true }), contact(4, { status: "bounced" })],
@@ -293,10 +295,38 @@ describe("leads", () => {
 				total: 5,
 			});
 		}) as typeof fetch;
-		const leads = await audienceLeads("L");
-		expect(leads).toEqual([
+		const audience = await audienceLeads("L");
+		expect(audience.leads).toEqual([
 			{ email: "c1@x.com", fullName: "Asha Rao", companyName: "LabCo" },
 			{ email: "c5@x.com", fullName: "Asha" },
 		]);
+		expect(audience.read).toBe(5);
+		expect(audience.skipped).toEqual({
+			suppressed: 1,
+			unsubscribed: 1,
+			bounced: 1,
+		});
+		expect(audienceSummary(audience)).toBe(
+			"2 of 5 contacts become leads. Left out: 1 unsubscribed, 1 bounced, 1 on the suppression list.",
+		);
+	});
+
+	it("reads every page when the engine returns fewer rows than its limit", async () => {
+		const total = 7;
+		globalThis.fetch = (async (url: string) => {
+			const page = Number(new URL(url, "http://x").searchParams.get("page"));
+			const ids = [1, 2, 3]
+				.map((n) => (page - 1) * 3 + n)
+				.filter((n) => n <= total);
+			return Response.json({
+				data: ids.map((n) => contact(n)),
+				page,
+				limit: 100,
+				total,
+			});
+		}) as typeof fetch;
+		const audience = await audienceLeads("L");
+		expect(audience.read).toBe(total);
+		expect(audience.leads).toHaveLength(total);
 	});
 });

@@ -147,6 +147,11 @@ browser ──► CRM app /api/unifers/<path>      (apps/app/app/api/unifers/[..
     Unifers mailboxes, the sending window and stop rules, then draft, start
     now or schedule. Unifers has no edit endpoint, so the campaign is created
     in one call at the end.
+  - **Lead count.** The list picker shows the list's size. Under it,
+    `audienceSummary` (`lib/unifers/leads.ts`) shows how many contacts become
+    leads and why the others are left out: unsubscribed, bounced or on the
+    suppression list. `audienceLeads` reads pages until it has read `total`
+    rows, not until `page × limit` reaches it.
   - **Leads list.** Unifers does not store which audience list a campaign
     came from. The wizard sends the chosen list as the `x-crm-audience-list`
     header (`UNIFERS.proxy.audienceHeader`, `lib/unifers/campaign-audience.ts`).

@@ -54,6 +54,7 @@ import { UNIFERS_ACCOUNT_STATUS, WEEKDAYS } from "@/lib/unifers/labels";
 import {
 	addLeadsInBatches,
 	audienceLeads,
+	audienceSummary,
 	leadsSummary,
 	mergeResults,
 } from "@/lib/unifers/leads";
@@ -147,6 +148,12 @@ function WizardBody() {
 
 	const mailboxes = accounts.data?.accounts ?? [];
 	const chosenList = lists.data?.data.find((list) => list.id === listId);
+	const audience = useQuery({
+		queryKey: [...outreachKeys.contacts, "unifers-leads", listId],
+		queryFn: () => audienceLeads(listId),
+		enabled: Boolean(chosenList),
+		retry: false,
+	});
 	const signer = signOffName(mailboxes, senders);
 	const signature = signOff && signer.kind === "name" ? signer.name : null;
 
@@ -172,7 +179,9 @@ function WizardBody() {
 	const create = useMutation({
 		mutationFn: async () => {
 			setProgress(chosenList ? "Reading the audience list…" : "Creating…");
-			const leads = chosenList ? await audienceLeads(chosenList.id) : [];
+			const leads = chosenList
+				? (await audienceLeads(chosenList.id)).leads
+				: [];
 			const first = leads.slice(0, UNIFERS.maxLeadsPerCall);
 			const rest = leads.slice(UNIFERS.maxLeadsPerCall);
 			const input: NewCampaign = {
@@ -279,7 +288,13 @@ function WizardBody() {
 							<FieldDescription>
 								{lists.isError
 									? "Outreach audiences are not reachable. You can still create the campaign and add leads later from Lead generation → Leads."
-									: "Add more later from Lead generation → Leads → Send with Unifers."}
+									: !chosenList
+										? "Add more later from Lead generation → Leads → Send with Unifers."
+										: audience.isPending
+											? "Counting the contacts that can get an email…"
+											: audience.isError
+												? `The list cannot be read: ${audience.error.message}`
+												: audienceSummary(audience.data)}
 							</FieldDescription>
 						</Field>
 					</FieldGroup>

@@ -3,16 +3,32 @@ import { campaignsApi } from "./api";
 import type { DuplicateRule, LeadsResult, UnifersLead } from "./schemas";
 import { UNIFERS } from "./unifers-config";
 
-export async function audienceLeads(listId: string): Promise<UnifersLead[]> {
+export type AudienceLeads = {
+	leads: UnifersLead[];
+	read: number;
+	skipped: { suppressed: number; unsubscribed: number; bounced: number };
+};
+
+export async function audienceLeads(listId: string): Promise<AudienceLeads> {
 	const leads: UnifersLead[] = [];
+	const skipped = { suppressed: 0, unsubscribed: 0, bounced: 0 };
+	let read = 0;
 	for (let page = 1; ; page += 1) {
 		const batch = await audienceApi.contacts({
 			page,
 			limit: UNIFERS.audienceFetchLimit,
 			listId,
 		});
+		read += batch.data.length;
 		for (const contact of batch.data) {
-			if (contact.suppressed || contact.status !== "active") continue;
+			if (contact.suppressed) {
+				skipped.suppressed += 1;
+				continue;
+			}
+			if (contact.status !== "active") {
+				skipped[contact.status] += 1;
+				continue;
+			}
 			const fullName = `${contact.firstName} ${contact.lastName}`.trim();
 			leads.push({
 				email: contact.email,
@@ -20,9 +36,23 @@ export async function audienceLeads(listId: string): Promise<UnifersLead[]> {
 				...(contact.company ? { companyName: contact.company } : {}),
 			});
 		}
-		if (batch.data.length === 0 || page * batch.limit >= batch.total) break;
+		if (batch.data.length === 0 || read >= batch.total) break;
 	}
-	return leads;
+	return { leads, read, skipped };
+}
+
+export function audienceSummary(audience: AudienceLeads): string {
+	const reasons = [
+		audience.skipped.unsubscribed
+			? `${audience.skipped.unsubscribed} unsubscribed`
+			: "",
+		audience.skipped.bounced ? `${audience.skipped.bounced} bounced` : "",
+		audience.skipped.suppressed
+			? `${audience.skipped.suppressed} on the suppression list`
+			: "",
+	].filter(Boolean);
+	const head = `${audience.leads.length} of ${audience.read} contacts become leads.`;
+	return reasons.length ? `${head} Left out: ${reasons.join(", ")}.` : head;
 }
 
 export function chunks<T>(items: readonly T[], size: number): T[][] {
