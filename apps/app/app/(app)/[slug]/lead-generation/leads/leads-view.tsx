@@ -44,6 +44,7 @@ import {
 } from "@/lib/leads-pipeline/labels";
 import { LEADS_PIPELINE } from "@/lib/leads-pipeline/pipeline-config";
 import {
+	COMPETITOR_PROFILES,
 	LEAD_INTENTS,
 	LEAD_SORTS,
 	type Lead,
@@ -123,7 +124,9 @@ function LeadsBody({ status }: { status: ProfileStatus }) {
 	const [filters, setFilters] = useState<LeadFilters>(NO_FILTERS);
 	const [page, setPage] = useState(1);
 	const [open, setOpen] = useState<Lead | null>(null);
-	const isCompetitors = status.profile === "competitors";
+	const isCompetitors = COMPETITOR_PROFILES.some(
+		(profile) => profile === status.profile,
+	);
 	const [selected, setSelected] = useState<ReadonlyMap<string, Lead>>(
 		() => new Map(),
 	);

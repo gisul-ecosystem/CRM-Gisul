@@ -7,6 +7,8 @@ export const LEAD_CATEGORIES = [
 	"gaming",
 	"aaptor",
 	"kanonkode",
+	"aaptor_competitors",
+	"kanonkode_competitors",
 	"partners",
 ] as const;
 
@@ -21,6 +23,8 @@ export const LEAD_CATEGORY_LABEL = {
 	gaming: "Gaming lead",
 	aaptor: "Aaptor lead",
 	kanonkode: "KanonKode lead",
+	aaptor_competitors: "Aaptor competitor client",
+	kanonkode_competitors: "KanonKode competitor client",
 	partners: "Partner research",
 } as const satisfies Record<LeadCategory, string>;
 

@@ -57,6 +57,18 @@ export const CATEGORY_BRIEF = {
 		"Pitch KanonKode: live instructor-led cohorts with real projects and 1:1 mentoring in AI and machine learning, data, full stack, cloud and DevOps, and cybersecurity, with role-based paths, hands-on labs and readiness tracking. For a college, offer campus workshops, curriculum integration and placement preparation. Mention Aaptor only to measure skill gaps before or after training. Never name or criticise a provider they use now.",
 		"Ask which team or skill they need to build next, or offer a short skill-gap check for one team.",
 	].join("\n"),
+	aaptor_competitors: [
+		"## Why we are writing (Aaptor competitor client)",
+		"An organisation that already buys tech assessments; we found it in another assessment or hiring platform's customer page or case study.",
+		"Pitch Aaptor as an alternative for the same screening: ready coding and technical assessments, AI scoring with a skill-gap report per candidate, and proctoring. Offer the 30-minute demo with free credits. Never name or criticise their current tool; say 'your current screening'.",
+		"Ask whether a side-by-side trial assessment for one role would be useful.",
+	].join("\n"),
+	kanonkode_competitors: [
+		"## Why we are writing (KanonKode competitor client)",
+		"An organisation that already buys tech training or upskilling; we found it in another training or learning provider's customer page or case study.",
+		"Pitch KanonKode as an alternative for the same programme: live instructor-led cohorts with real projects and 1:1 mentoring in AI and machine learning, data, full stack, cloud and DevOps, and cybersecurity, with hands-on labs and readiness tracking. Never name or criticise their current provider; say 'your current programme'.",
+		"Ask which team or skill they plan to train next, or offer a short skill-gap check for one team.",
+	].join("\n"),
 	partners: [
 		"## Why we are writing (partnership lead)",
 		"A small systems integrator or software firm that recently won a government contract in AI, cloud, data or application development; the signal names the agency and the award.",

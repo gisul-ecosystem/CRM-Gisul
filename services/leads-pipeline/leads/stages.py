@@ -49,8 +49,9 @@ TRAINING_SOURCES = {"seeds": seeds, "directories": directories, "search": search
 COMPETITORS_SOURCES = {"competitors": competitors, "custom": custom}
 GAMING_SOURCES = {"seeds": seeds, "search": search, "maps": maps, "funding": funding, "github": github,
                   "custom": custom}
-TALENT_SOURCES = {"seeds": seeds, "competitors": rivals, "directories": rival_directories, "search": search,
+TALENT_SOURCES = {"seeds": seeds, "directories": rival_directories, "search": search,
                   "maps": maps, "funding": funding, "custom": custom}
+TALENT_COMPETITORS_SOURCES = {"competitors": rivals, "custom": custom}
 
 if _profile.current() == _profile.TRAINING:
     SOURCES = TRAINING_SOURCES
@@ -58,8 +59,10 @@ elif _profile.current() == _profile.COMPETITORS:
     SOURCES = COMPETITORS_SOURCES
 elif _profile.current() == _profile.GAMING:
     SOURCES = GAMING_SOURCES
-elif _profile.current() in (_profile.AAPTOR, _profile.KANONKODE):
+elif _profile.current() in _profile.TALENT:
     SOURCES = TALENT_SOURCES
+elif _profile.current() in _profile.TALENT_COMPETITORS:
+    SOURCES = TALENT_COMPETITORS_SOURCES
 else:
     SOURCES = GPU_SOURCES
 MAX_PAGES_PER_SITE = 6
@@ -221,7 +224,7 @@ def _job_titles(fetcher: Fetcher, parsed: list) -> list:
 
 def _score_intent(store: Store, domain: str, parsed: list, titles: list) -> None:
     """Renting-intent columns from page text and open ML/infra jobs (see intent.py)."""
-    score, label, why = evaluate_intent([p["text"] for p in parsed], titles)
+    score, label, why = evaluate_intent([p["text"] for p in parsed], titles, domain)
     for j in store.domain_indices(domain):
         store.set(j, intent=label, intent_score=score, intent_signals="; ".join(why))
 
@@ -794,5 +797,5 @@ def score_stage(s: Settings, store: Store) -> dict:
         sc = score_row(row)
         row["score"] = sc
         store.df.at[i, "score"] = str(sc)
-        store.df.at[i, "ready"] = "yes" if is_ready(row, s.min_score) else ""
+        store.df.at[i, "ready"] = "yes" if is_ready(row, s.min_score, s.min_intent_score) else ""
     return {"scored": len(store.df)}

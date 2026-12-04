@@ -13,7 +13,7 @@ from typing import Dict, List, Optional
 
 import pandas as pd
 from flask import Flask, jsonify, request, send_file
-from .config import DEFAULT_COUNTRIES
+from .config import DEFAULT_COUNTRIES, MIN_INTENT_SCORE_DEFAULT
 from .custom_search import CUSTOM_SEARCH, SpecError, parse_spec, read_history, write_spec
 from .geo import COUNTRIES
 from .partners.config import PARTNERS
@@ -31,7 +31,8 @@ from .partners.spec import run_rows as partner_run_rows
 from .partners.spec import run_path as partner_run_path
 from .partners.spec import write_spec as write_partner_spec
 from .people_search import google_url
-from .profile import AAPTOR, GPU, KANONKODE, LABELS, OWN_KEYS, PRODUCTS, TRAINING, COMPETITORS, GAMING, env_name
+from .profile import (AAPTOR, AAPTOR_COMPETITORS, COMPETITORS, GAMING, GPU, KANONKODE, KANONKODE_COMPETITORS,
+                      LABELS, OWN_KEYS, PRODUCTS, TRAINING, env_name)
 from .segments import (AAPTOR_SEGMENTS, COMPETITOR_SEGMENTS, GAMING_SEGMENTS, GPU_SEGMENTS, KANONKODE_SEGMENTS,
                        TRAINING_SEGMENTS)
 from .store import (Store, fill_country, fix_place_names, name_competitor_clients, person_reject_key,
@@ -48,7 +49,8 @@ SOURCES = ["seeds", "incubators", "search", "maps", "funding", "github", "huggin
 TRAINING_SOURCES = ["seeds", "directories", "search", "maps", "funding", "github"]  # its own lists only
 COMPETITORS_SOURCES = ["competitors"]
 GAMING_SOURCES = ["seeds", "search", "maps", "funding", "github"]
-TALENT_SOURCES = ["seeds", "competitors", "directories", "search", "maps", "funding"]
+TALENT_SOURCES = ["seeds", "directories", "search", "maps", "funding"]
+TALENT_COMPETITORS_SOURCES = ["competitors"]
 SEGMENTS = GPU_SEGMENTS
 INTENTS = ["high", "medium", "low"]
 SORTS = ["score", "company", "newest", "oldest"]
@@ -74,6 +76,7 @@ NUMBERS = {  # key -> (label, min, max)
     "WORKERS": ("Websites read at the same time (1 = one by one)", 1, 16),
     "ROUND_SIZE": ("Companies per round (each round is added to the sheet when done)", 10, 5000),
     "MIN_SCORE": ("Score needed for ready=yes", 0, 20),
+    "MIN_INTENT_SCORE": ("Intent score needed for ready=yes (0 = off, 2 = medium, 5 = high)", 0, 20),
     "DOMAIN_DELAY": ("Seconds between requests to one site", 0.5, 60),
     "MAX_PEOPLE": ("Decision makers kept per company", 1, 10),
     "SEARCH_DISCOVERY_PER_RUN": ("Web searches for new organisations per run (Serper, Tavily or Brave key)", 0, 1000),
@@ -112,6 +115,12 @@ TALENT_FLAGS = {
     "REQUIRE_SEGMENT": "Drop organisations with no matching segment (seed lists always kept)",
     "RENDER_JS": "Open JavaScript-built pages in a headless browser",
 }
+TALENT_COMPETITORS_FLAGS = {
+    "INDIA_ONLY": "Only clients in the countries ticked below",
+    "EARLY_ONLY": "Only young companies (usually off: companies of any age hire and train)",
+    "REQUIRE_SEGMENT": "Drop clients with no matching segment",
+    "RENDER_JS": "Open JavaScript-built pages in a headless browser",
+}
 PROFILES = {
     GPU: dict(label=LABELS[GPU], sources=SOURCES, segments=GPU_SEGMENTS, flags=FLAGS, exempt=True,
               intent="Renting intent", flag_defaults={}, noun="startups", startup_fields=True,
@@ -133,13 +142,25 @@ PROFILES = {
     AAPTOR: dict(label=LABELS[AAPTOR], sources=TALENT_SOURCES, segments=AAPTOR_SEGMENTS,
                  flags=TALENT_FLAGS, exempt=False, intent="Need for hiring assessments",
                  flag_defaults={"EARLY_ONLY": "0"}, noun="organisations", startup_fields=False,
-                 incubators="Competitor customer pages", list_file="leads/aaptor_competitors.csv",
-                 list_col="Provider"),
+                 incubators="Directory pages", list_file="leads/aaptor_directories.csv",
+                 list_col="Directory page"),
     KANONKODE: dict(label=LABELS[KANONKODE], sources=TALENT_SOURCES, segments=KANONKODE_SEGMENTS,
                     flags=TALENT_FLAGS, exempt=False, intent="Need for upskilling",
                     flag_defaults={"EARLY_ONLY": "0"}, noun="organisations", startup_fields=False,
-                    incubators="Competitor customer pages", list_file="leads/kanonkode_competitors.csv",
-                    list_col="Provider"),
+                    incubators="Directory pages", list_file="leads/kanonkode_directories.csv",
+                    list_col="Directory page"),
+    AAPTOR_COMPETITORS: dict(label=LABELS[AAPTOR_COMPETITORS], sources=TALENT_COMPETITORS_SOURCES,
+                             segments=AAPTOR_SEGMENTS, flags=TALENT_COMPETITORS_FLAGS, exempt=False,
+                             intent="Need for hiring assessments", flag_defaults={"EARLY_ONLY": "0"},
+                             noun="clients", startup_fields=False,
+                             incubators="Competitor customer pages, best first",
+                             list_file="leads/aaptor_competitors.csv", list_col="Provider"),
+    KANONKODE_COMPETITORS: dict(label=LABELS[KANONKODE_COMPETITORS], sources=TALENT_COMPETITORS_SOURCES,
+                                segments=KANONKODE_SEGMENTS, flags=TALENT_COMPETITORS_FLAGS, exempt=False,
+                                intent="Need for upskilling", flag_defaults={"EARLY_ONLY": "0"},
+                                noun="clients", startup_fields=False,
+                                incubators="Competitor customer pages, best first",
+                                list_file="leads/kanonkode_competitors.csv", list_col="Provider"),
 }
 SECRETS = {"GITHUB_TOKEN": "GitHub token",
            "SERPER_API_KEY": "Serper API key (training search: 2,500 free searches, no card)",
@@ -152,7 +173,7 @@ DEFAULTS = {"MAX_AGE_YEARS": "5", "MAX_TEAM_SIZE": "50", "BATCH_SIZE": "200", "M
 LISTS = {"SEGMENTS": list(SEGMENTS), "SKIP_SOURCES": SOURCES, "EARLY_EXEMPT_SEGMENTS": list(SEGMENTS),
          "COUNTRIES": list(COUNTRIES)}
 OTHER_COUNTRY = "Other / unknown"  # filter choice: rows whose country is none of COUNTRIES
-SETTING_KEYS = set(FLAGS) | set(TRAINING_FLAGS) | set(COMPETITORS_FLAGS) | set(GAMING_FLAGS) | set(TALENT_FLAGS) | set(NUMBERS) | set(TEXTS) | set(SECRETS) | set(LISTS)
+SETTING_KEYS = set(FLAGS) | set(TRAINING_FLAGS) | set(COMPETITORS_FLAGS) | set(GAMING_FLAGS) | set(TALENT_FLAGS) | set(TALENT_COMPETITORS_FLAGS) | set(NUMBERS) | set(TEXTS) | set(SECRETS) | set(LISTS)
 SHARED_KEYS = {"USER_AGENT", "REACHER_URL"} | set(SECRETS)  # edited on the GPU tab, used by both tabs
 STARTUP_NUMBERS = {"MAX_AGE_YEARS", "MAX_TEAM_SIZE"}  # early-stage limits: GPU tab only
 TRAINING_NUMBERS = set()  # (search discovery is on both tabs now, each with its own value)
@@ -558,6 +579,12 @@ def number_keys(cfg: dict) -> List[str]:
     return keys
 
 
+def number_default(profile: str, key: str) -> str:
+    if key == "MIN_INTENT_SCORE":
+        return str(MIN_INTENT_SCORE_DEFAULT.get(profile, 0))
+    return DEFAULTS.get(key, "")
+
+
 def text_keys(profile: str) -> List[str]:
     return [key for key in TEXTS if profile == GPU or key not in SHARED_KEYS]
 
@@ -589,7 +616,7 @@ def settings_view(runner: Runner, base_env: Dict[str, str]) -> dict:
         "label": cfg["label"],
         "flags": [{"key": k, "label": label, "on": flag_on(cfg, env, k)} for k, label in cfg["flags"].items()],
         "numbers": [{"key": k, "label": NUMBERS[k][0], "min": NUMBERS[k][1], "max": NUMBERS[k][2],
-                     "value": env.get(k) or DEFAULTS.get(k, "")} for k in number_keys(cfg)],
+                     "value": env.get(k) or number_default(profile, k)} for k in number_keys(cfg)],
         "texts": [{"key": k, "label": TEXTS[k], "value": (base_env if k in SHARED_KEYS else env).get(k, "")}
                   for k in text_keys(profile)],
         "secrets": [{"key": k, "label": label, "set": bool(base_env.get(k))} for k, label in SECRETS.items()]

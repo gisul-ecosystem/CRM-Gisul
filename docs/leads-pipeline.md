@@ -31,16 +31,30 @@ discover -> scrape -> people -> emails -> verify -> score -> leads.xlsx
    when Reacher says `valid`. Otherwise the lead takes the company's published mailbox, or
    has no email. Each verify stage first clears guesses stored before this rule
    (`_drop_unconfirmed_guesses`). Published addresses (website, GitHub) are kept unverified.
-4. **Score.** A lead at or above `MIN_SCORE` is `ready=yes`.
+4. **Score.** A lead at or above `MIN_SCORE` is `ready=yes`, when its `intent_score`
+   is also at or above `MIN_INTENT_SCORE`. Contact details alone cannot make a lead
+   ready: a company with no sign of the need stays out. `MIN_INTENT_SCORE` defaults
+   to 2 (medium) for `gpu`, `training` and `gaming`, and to 0 (off) for the other
+   profiles (`MIN_INTENT_SCORE_DEFAULT` in `leads/config.py`). Competitor clients
+   need no gate: their source already proves they rent. High intent adds 6 points
+   to the score, medium 3, so the best-fit companies sort first. "Builds AI models"
+   needs the company's own models ("our models", "in-house LLM"); a bare "LLM" or
+   "AI models" on a page does not count. An intent word that is the company's own
+   brand does not count either: "Krutrim" on `olakrutrim.com` is not a competitor
+   client (`_own_brand` in `leads/intent.py`).
+5. **Competitor clouds are never Racko leads.** Every domain in the `url` column of
+   `leads/competitors.csv` is blocked in the Racko profiles (`RIVAL_CLOUDS` in
+   `leads/util.py`). Aaptor and KanonKode can still find them. Providers found by
+   search (`competitor_providers_found`) are not in this list.
 
-There are six **profiles**, each with its own data, settings and sources, grouped
+There are eight **profiles**, each with its own data, settings and sources, grouped
 by **product** (`PRODUCTS` in `leads/profile.py`):
 
 | Product | Profiles |
 | --- | --- |
 | Racko | `gpu` (GPU leads), `training` (training-lab leads), `competitors` (competitor clients), `gaming` (gaming leads) |
-| Aaptor | `aaptor` (Aaptor leads) |
-| KanonKode | `kanonkode` (KanonKode leads) |
+| Aaptor | `aaptor` (Aaptor leads), `aaptor_competitors` (competitor clients) |
+| KanonKode | `kanonkode` (KanonKode leads), `kanonkode_competitors` (competitor clients) |
 
 Every screen shows a product tab, then a tab per profile of that product;
 `?profile=` keeps the choice in the URL. `/status` sends `product` for each profile.
@@ -60,10 +74,22 @@ Every screen shows a product tab, then a tab per profile of that product;
   L&D teams, engineering colleges, skilling missions. Signals: upskilling or L&D
   plans, AI or cloud programmes, trainer hiring, industry-academia ties, or a
   training provider they use (Simplilearn, upGrad, Coursera…).
-- **Both use `competitors`, `directories`, `seeds`, `search`, `maps` and
-  `funding`.** `competitors` reads the customer pages in `leads/aaptor_competitors.csv`
-  and `leads/kanonkode_competitors.csv` with the competitor-client reader, without
-  its GPU provider search (`search=False`). `directories` reads
+- **Both use `directories`, `seeds`, `search`, `maps` and `funding`.**
+  Competitor clients are a separate profile and tab for each product.
+- **`aaptor_competitors` and `kanonkode_competitors` use only `competitors`.** It
+  reads the customer pages in `leads/aaptor_competitors.csv` and
+  `leads/kanonkode_competitors.csv` with the competitor-client reader, without its
+  GPU provider search (`search=False`). Each takes its rules from its product's
+  module (`MODULES` in `leads/rules.py`) and its segments from its product
+  (`PROFILE_SEGMENTS`). The Leads page shows the Competitor columns for them, as for
+  Racko's `competitors` (`COMPETITOR_PROFILES` in `lib/leads-pipeline/schemas.ts`).
+  Add to CRM contacts tags them `Aaptor competitor client` or `KanonKode competitor
+  client`, and the agent's email draft pitches the product as an alternative.
+  Settings are `/app/data/.env.aaptor_competitors` and
+  `/app/data/.env.kanonkode_competitors`; data folders are `data/aaptor_competitors/`
+  and `data/kanonkode_competitors/`. Clients found before this split stay in the
+  `aaptor` and `kanonkode` sheets.
+- `directories` reads
   `leads/aaptor_directories.csv` and `leads/kanonkode_directories.csv`, which start
   empty. Seeds live in `leads/seeds_aaptor/` and `leads/seeds_kanonkode/`.
 - **The competitor reader drops links that are not customers**: press and news

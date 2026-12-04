@@ -92,7 +92,7 @@ SEED_DIR = "seeds_aaptor"
 
 UNBLOCK = {"tcs.com", "infosys.com", "wipro.com", "accenture.com", "deloitte.com", "cisco.com", "dell.com",
            "hp.com", "ibm.com", "oracle.com", "sap.com", "samsung.com", "intel.com", "amd.com", "adobe.com",
-           "salesforce.com"}
+           "salesforce.com", "fractal.ai"}
 ALLOW_EDU = True
 ALLOW_GOV = False
 

@@ -38,10 +38,11 @@ TEXT_SIGNALS = [
     # How AI startups actually describe themselves (seen on live sites): weaker than "we train
     # on GPUs", but evidence they run their own models rather than call someone else's API.
     ("builds AI models", _rx(r"proprietary (?:ai|ml|deep learning) (?:platform|engine|models?|algorithms?)|"
-                             r"neural networks?|deep learning|large language models?|llms?|"
+                             r"neural networks?|deep learning|"
                              r"(?:our|own|custom|in-house|clinically validated|state-of-the-art|novel) "
-                             r"(?:ai|ml|deep learning|computer vision|predictive|prediction|foundation) models?|"
-                             r"ai models?|ml models?|computer vision models?|"
+                             r"(?:ai|ml|deep learning|computer vision|predictive|prediction|foundation|"
+                             r"language) models?|(?:our|own|custom|in-house) llms?|"
+                             r"computer vision models?|"
                              r"(?:drug response|prediction|predictive) models?"), 2),
     ("runs inference / simulation", _rx(r"inference (?:at scale|engine|pipeline|server)|model serving|"
                                         r"real-?time inference|edge ai|on-?prem(?:ise)? ai|"
@@ -77,12 +78,19 @@ elif _rules.current():
     JOB_LABEL = _rules.current().JOB_LABEL
 
 
-def evaluate(texts: Iterable[str], job_titles: Iterable[str] = ()) -> Tuple[int, str, List[str]]:
+def _own_brand(hit: str, domain: str) -> bool:
+    label = domain.split(".")[0].lower()
+    word = re.sub(r"[^a-z0-9]", "", hit.lower())
+    return bool(label) and len(word) >= 4 and word in label
+
+
+def evaluate(texts: Iterable[str], job_titles: Iterable[str] = (), domain: str = "") -> Tuple[int, str, List[str]]:
     """(score, 'high'|'medium'|'low', ['mentions GPUs: H100', ...]) for one company."""
     text = " ".join(t for t in texts if t)
     score, why = 0, []
     for name, rx, pts in TEXT_SIGNALS:
-        hits = sorted({m.group(0).strip() for m in rx.finditer(text)}, key=str.lower)
+        hits = sorted({m.group(0).strip() for m in rx.finditer(text)
+                       if not _own_brand(m.group(0), domain)}, key=str.lower)
         if hits:
             score += pts
             why.append(f"{name}: {', '.join(hits[:3])}")

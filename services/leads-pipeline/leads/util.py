@@ -1,5 +1,6 @@
 """Small shared helpers: logging, domain handling, name validation."""
 import contextlib
+import csv
 import logging
 import re
 import sys
@@ -8,6 +9,7 @@ from urllib.parse import urlparse
 
 import tldextract
 
+from . import profile as _profile
 from . import rules as _rules
 
 _extract = tldextract.TLDExtract(suffix_list_urls=())  # use bundled list, no network
@@ -58,6 +60,18 @@ def host_of(url: str) -> str:
 
 
 _RULES = _rules.current()
+_RIVAL_CLOUDS_FILE = Path(__file__).parent / "competitors.csv"
+
+
+def _load_rival_clouds(path: Path = _RIVAL_CLOUDS_FILE) -> frozenset:
+    if not path.exists():
+        return frozenset()
+    lines = [ln for ln in path.read_text(encoding="utf-8").splitlines()
+             if ln.strip() and not ln.lstrip().startswith("#")]
+    return frozenset(d for d in (extract_domain(row.get("url") or "") for row in csv.DictReader(lines)) if d)
+
+
+RIVAL_CLOUDS = _load_rival_clouds() if _profile.PRODUCTS.get(_profile.current()) == "racko" else frozenset()
 _UNBLOCK = frozenset(getattr(_RULES, "UNBLOCK", ()))
 _EDU_TLDS, _EDU_PARTS = {"edu"}, ("ac.", "edu.", "sch.")
 _GOV_TLDS, _GOV_PARTS = {"gov"}, ("gov.",)
@@ -74,7 +88,7 @@ def is_blocked(domain: str, extra: set = frozenset()) -> bool:
     if not domain:
         return True
     d = domain.lower()
-    if d in extra or (d in BLOCKLIST and d not in _UNBLOCK):
+    if d in extra or d in RIVAL_CLOUDS or (d in BLOCKLIST and d not in _UNBLOCK):
         return True
     suffix = _extract(d).suffix
     tld = suffix.split(".")[-1]

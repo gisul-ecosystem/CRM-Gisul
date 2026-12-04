@@ -15,7 +15,12 @@ DEFAULT_COUNTRIES = {_profile.GPU: "India,Malaysia,Singapore,Thailand,Indonesia,
                      _profile.COMPETITORS: "India",
                      _profile.GAMING: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
                      _profile.AAPTOR: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
-                     _profile.KANONKODE: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates"}
+                     _profile.KANONKODE: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
+                     _profile.AAPTOR_COMPETITORS: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
+                     _profile.KANONKODE_COMPETITORS: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates"}
+
+
+MIN_INTENT_SCORE_DEFAULT = {_profile.GPU: 2, _profile.TRAINING: 2, _profile.GAMING: 2}
 
 
 def _load_dotenv(path: Path = Path(".env"), skip=frozenset()) -> None:
@@ -71,6 +76,7 @@ class Settings:
     max_candidates: int
     min_score: int
     alert_webhook_url: str
+    min_intent_score: int = 0
     india_only: bool = True  # drop companies with no presence in `countries` (INDIA_ONLY, the old name)
     countries: tuple = ("India",)  # target countries (geo.COUNTRIES), COUNTRIES in .env
     early_only: bool = True  # drop companies with evidence they are not early-stage
@@ -120,6 +126,7 @@ def load_settings() -> Settings:
         reacher_secret=os.getenv("REACHER_SECRET", ""),
         max_candidates=_int("MAX_CANDIDATES", 4),
         min_score=_int("MIN_SCORE", 5),
+        min_intent_score=_int("MIN_INTENT_SCORE", MIN_INTENT_SCORE_DEFAULT.get(PROFILE, 0)),
         alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL", ""),
         india_only=True if PROFILE == _profile.TRAINING else _flag("INDIA_ONLY", "1"),
         countries=country_names(os.getenv("COUNTRIES") or DEFAULT_COUNTRIES[PROFILE]) or ("India",),

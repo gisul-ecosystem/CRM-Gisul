@@ -13,17 +13,22 @@ import sys
 
 GPU, TRAINING, COMPETITORS, GAMING = "gpu", "training", "competitors", "gaming"
 AAPTOR, KANONKODE = "aaptor", "kanonkode"
+AAPTOR_COMPETITORS, KANONKODE_COMPETITORS = "aaptor_competitors", "kanonkode_competitors"
 LABELS = {GPU: "GPU leads", TRAINING: "Training-lab leads", COMPETITORS: "Competitor clients",
-          GAMING: "Gaming leads", AAPTOR: "Aaptor leads", KANONKODE: "KanonKode leads"}
+          GAMING: "Gaming leads", AAPTOR: "Aaptor leads", KANONKODE: "KanonKode leads",
+          AAPTOR_COMPETITORS: "Competitor clients", KANONKODE_COMPETITORS: "Competitor clients"}
 PRODUCTS = {GPU: "racko", TRAINING: "racko", COMPETITORS: "racko", GAMING: "racko",
-            AAPTOR: "aaptor", KANONKODE: "kanonkode"}
+            AAPTOR: "aaptor", KANONKODE: "kanonkode",
+            AAPTOR_COMPETITORS: "aaptor", KANONKODE_COMPETITORS: "kanonkode"}
+TALENT = (AAPTOR, KANONKODE)
+TALENT_COMPETITORS = (AAPTOR_COMPETITORS, KANONKODE_COMPETITORS)
 
 # Settings each profile keeps for itself. The training profile never takes these from .env
 # (the GPU profile's file); everything else there (bot name, tokens, Reacher...) is shared.
 OWN_KEYS = {
     "INDIA_ONLY", "EARLY_ONLY", "MAX_AGE_YEARS", "MAX_TEAM_SIZE", "EARLY_EXEMPT_SEGMENTS",
     "SEGMENTS", "REQUIRE_SEGMENT", "SKIP_SOURCES", "BATCH_SIZE", "ROUND_SIZE", "WORKERS",
-    "MIN_SCORE", "MAX_PEOPLE", "SEARCH_MAX_PER_RUN", "DOMAIN_DELAY", "RENDER_JS", "RUN_AT",
+    "MIN_SCORE", "MIN_INTENT_SCORE", "MAX_PEOPLE", "SEARCH_MAX_PER_RUN", "DOMAIN_DELAY", "RENDER_JS", "RUN_AT",
     "DATA_DIR", "SMALL_ONLY", "SEARCH_DISCOVERY_PER_RUN", "MAPS_PER_RUN", "COUNTRIES", "DOMAIN_AGE",
 }
 

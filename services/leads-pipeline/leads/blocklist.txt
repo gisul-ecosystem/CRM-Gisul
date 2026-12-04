@@ -154,3 +154,6 @@ darwinbox.com
 freshteam.com
 zohorecruit.in
 zohorecruit.com
+google.dev
+fractal.ai
+sentilink.com

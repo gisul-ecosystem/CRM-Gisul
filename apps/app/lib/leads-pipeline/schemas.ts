@@ -7,7 +7,14 @@ export const LEAD_PROFILES = [
 	"gaming",
 	"aaptor",
 	"kanonkode",
+	"aaptor_competitors",
+	"kanonkode_competitors",
 ] as const;
+export const COMPETITOR_PROFILES = [
+	"competitors",
+	"aaptor_competitors",
+	"kanonkode_competitors",
+] as const satisfies readonly (typeof LEAD_PROFILES)[number][];
 export const LEAD_PRODUCTS = ["racko", "aaptor", "kanonkode"] as const;
 export const LEAD_INTENTS = ["high", "medium", "low"] as const;
 export const LEAD_SORTS = ["score", "company", "newest", "oldest"] as const;

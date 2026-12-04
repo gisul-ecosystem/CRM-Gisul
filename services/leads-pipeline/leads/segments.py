@@ -190,7 +190,9 @@ KANONKODE_SEGMENTS = {
                                   _kanonkode.SIGNALS[1][1], [], []),
 }
 
-PROFILE_SEGMENTS = {_profile.AAPTOR: AAPTOR_SEGMENTS, _profile.KANONKODE: KANONKODE_SEGMENTS}
+PROFILE_SEGMENTS = {_profile.AAPTOR: AAPTOR_SEGMENTS, _profile.KANONKODE: KANONKODE_SEGMENTS,
+                    _profile.AAPTOR_COMPETITORS: AAPTOR_SEGMENTS,
+                    _profile.KANONKODE_COMPETITORS: KANONKODE_SEGMENTS}
 
 if _profile.current() == _profile.TRAINING:
     SEGMENTS = TRAINING_SEGMENTS

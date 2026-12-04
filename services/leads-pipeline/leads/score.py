@@ -14,7 +14,7 @@ GPU_WORDS = re.compile(
     r"cloud gpu|gpu cloud|gpu instances?|virtual workstations?|vdi|remote workstations?|"
     r"sagemaker|vertex ai|kubernetes|mlops|model serving|virtual reality|digital twin", re.I)
 MAX_SCORE = 20
-INTENT_POINTS = {"high": 4, "medium": 2}  # renting intent (intent.py)
+INTENT_POINTS = {"high": 6, "medium": 3}  # renting intent (intent.py)
 # Points per discovery source. Any other seeds/*.csv list gets SEED_POINTS.
 SOURCE_POINTS = {
     "indiaai": 4,     # government-selected foundation-model builders
@@ -72,10 +72,18 @@ def email_trusted(row) -> bool:
     return status in ("risky", "unverified") and row.get("email_source") in ("website", "github")
 
 
-def is_ready(row, min_score: int) -> bool:
+def intent_points(row) -> int:
+    try:
+        return int(float(row.get("intent_score") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def is_ready(row, min_score: int, min_intent_score: int = 0) -> bool:
     return (
         row.get("status") == "verified"
         and bool(row.get("email"))
         and email_trusted(row)
         and int(row.get("score") or 0) >= min_score
+        and intent_points(row) >= min_intent_score
     )
