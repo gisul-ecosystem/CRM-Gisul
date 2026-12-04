@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { campaignTotals, percentOf } from "../lib/unifers/overview";
+import {
+	campaignTotals,
+	peopleTotals,
+	percentOf,
+} from "../lib/unifers/overview";
 import { analyticsResponse } from "../lib/unifers/schemas";
 
 function stats(id: number, status: string, sent: number, replied: number) {
@@ -57,5 +61,24 @@ describe("unifers overview", () => {
 	it("gives zero percent when nothing was sent", () => {
 		expect(percentOf(3, 0)).toBe(0);
 		expect(percentOf(1, 4)).toBe(25);
+	});
+
+	it("counts a person in several campaigns once", () => {
+		expect(
+			peopleTotals({
+				sent: ["a@x.io", "A@x.io ", "b@x.io", "c@x.io"],
+				delivered: ["a@x.io", "b@x.io", "B@X.IO"],
+				opened: ["a@x.io", "a@x.io"],
+				clicked: [],
+				replied: ["b@x.io"],
+			}),
+		).toEqual({
+			sent: 3,
+			delivered: 2,
+			opened: 1,
+			clicked: 0,
+			replied: 1,
+			bounced: 1,
+		});
 	});
 });

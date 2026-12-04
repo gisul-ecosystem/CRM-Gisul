@@ -11,9 +11,14 @@ import {
 	upstreamPath,
 } from "@/lib/unifers/bridge";
 import {
+	type CampaignAudience,
+	decodeAudience,
+} from "@/lib/unifers/campaign-audience";
+import {
 	createsCampaign,
 	recordCrmCampaign,
 } from "@/lib/unifers/crm-campaigns";
+import { UNIFERS } from "@/lib/unifers/unifers-config";
 
 function failure(status: number, code: string, message: string): Response {
 	return Response.json({ error: true, code, message }, { status });
@@ -52,6 +57,21 @@ async function handler(request: Request): Promise<Response> {
 			? undefined
 			: await request.arrayBuffer();
 
+	let audience: CampaignAudience | null = null;
+	if (createsCampaign(path, request.method)) {
+		try {
+			audience = decodeAudience(
+				request.headers.get(UNIFERS.proxy.audienceHeader),
+			);
+		} catch (error) {
+			return failure(
+				400,
+				"BAD_AUDIENCE",
+				error instanceof Error ? error.message : String(error),
+			);
+		}
+	}
+
 	if (adminOnly(path, request.method, parseBody(body))) {
 		const role = await workspaceRoleOf(session.user.id, db);
 		if (!isWorkspaceAdmin(role)) {
@@ -89,6 +109,7 @@ async function handler(request: Request): Promise<Response> {
 			upstream.clone(),
 			session.user.id,
 			parseBody(body),
+			audience,
 		).catch(() => undefined);
 	}
 

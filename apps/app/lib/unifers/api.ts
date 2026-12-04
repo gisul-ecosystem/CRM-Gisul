@@ -1,3 +1,4 @@
+import { type CampaignAudience, encodeAudience } from "./campaign-audience";
 import { unifersJson } from "./client";
 import {
 	type TenantRepliesRequest,
@@ -51,10 +52,13 @@ export const campaignsApi = {
 		unifersJson("/campaigns", campaignsResponse, {
 			query: { limit, offset },
 		}),
-	create: (input: NewCampaign) =>
+	create: (input: NewCampaign, audience?: CampaignAudience) =>
 		unifersJson("/campaigns", createCampaignResponse, {
 			method: "POST",
 			json: input,
+			headers: audience
+				? { [UNIFERS.proxy.audienceHeader]: encodeAudience(audience) }
+				: undefined,
 		}),
 	analytics: (id: number) =>
 		unifersJson(`/campaigns/${id}/analytics`, analyticsResponse),

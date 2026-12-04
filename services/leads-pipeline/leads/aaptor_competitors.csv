@@ -1,4 +1,4 @@
-# Aaptor: assessment and hiring platforms whose customer pages list companies that already buy tech assessments.
+# Aaptor: assessment, hiring and corporate learning platforms whose customer pages list companies that already buy tech assessments or skills training.
 # Checked: each page answered HTTP 200. Pages that build their lists with JavaScript are read with the
 # headless browser (RENDER_JS=1). Columns: provider, url, testimonials_url, india (yes or check), follow.
 provider,url,testimonials_url,india,follow
@@ -8,3 +8,8 @@ iMocha,https://www.imocha.io,https://www.imocha.io/customers,check,/customer-sto
 Talview,https://www.talview.com,https://www.talview.com/en/customers,check,
 CodeSignal,https://codesignal.com,https://www.codesignal.com/customers/,check,
 TestGorilla,https://www.testgorilla.com,https://www.testgorilla.com/case-studies/,check,/case-studies/
+Codility,https://www.codility.com,https://www.codility.com/solutions/customers/,check,/solutions/customers/
+WeCP,https://www.wecreateproblems.com,https://www.wecreateproblems.com/customers,check,/case-study/
+Adaface,https://www.adaface.com,https://www.adaface.com/case-studies,check,/case-studies/
+Pluralsight,https://www.pluralsight.com,https://www.pluralsight.com/resources/case-studies,check,/resources/case-studies/
+Coursera,https://www.coursera.org,https://www.coursera.org/business/customer-stories,check,

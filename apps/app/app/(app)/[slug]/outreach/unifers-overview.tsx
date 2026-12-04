@@ -31,9 +31,11 @@ import {
 } from "@/lib/unifers/labels";
 import {
 	campaignTotals,
+	peopleTotals,
 	percentOf,
 	type UnifersTotals,
 } from "@/lib/unifers/overview";
+import { campaignPeople } from "@/lib/unifers/overview-people";
 import type { CampaignAnalytics } from "@/lib/unifers/schemas";
 import { unifersRouteId } from "@/lib/unifers/sender";
 import { UNIFERS } from "@/lib/unifers/unifers-config";
@@ -44,18 +46,25 @@ const PERCENT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 1 });
 const PEOPLE_EVENTS = ["opened", "clicked", "replied"] as const;
 type PeopleEvent = (typeof PEOPLE_EVENTS)[number];
 
+type OverviewTotals = UnifersTotals & { enrollments: number };
+
 const KPIS: {
 	label: string;
 	event?: PeopleEvent;
-	value: (totals: UnifersTotals) => number;
-	note: (totals: UnifersTotals) => string;
+	value: (totals: OverviewTotals) => number;
+	note: (totals: OverviewTotals) => string;
 }[] = [
 	{
 		label: "Campaigns",
 		value: (t) => t.campaigns,
 		note: (t) => `${COUNT.format(t.running)} running`,
 	},
-	{ label: "Leads", value: (t) => t.leads, note: () => "In these campaigns" },
+	{
+		label: "Leads",
+		value: (t) => t.leads,
+		note: (t) =>
+			`Different people emailed · ${COUNT.format(t.enrollments)} enrollments`,
+	},
 	{
 		label: "Sent",
 		value: (t) => t.sent,
@@ -116,6 +125,20 @@ export function UnifersOverview() {
 		})),
 	});
 
+	const loaded = analytics.flatMap((result) =>
+		result.data ? [result.data] : [],
+	);
+	const loading = analytics.some((result) => result.isPending);
+
+	const people = useQuery({
+		queryKey: unifersKeys.overviewPeople(
+			loaded.map((data) => data.campaign.id),
+		),
+		queryFn: () => campaignPeople(loaded),
+		enabled: !campaigns.isPending && !loading,
+		refetchInterval: UNIFERS.overview.peopleRefreshMs,
+	});
+
 	if (campaigns.isPending) return <Skeleton className="h-48 w-full" />;
 	if (campaigns.isError) {
 		return (
@@ -123,12 +146,12 @@ export function UnifersOverview() {
 		);
 	}
 
-	const loaded = analytics.flatMap((result) =>
-		result.data ? [result.data] : [],
-	);
-	const loading = analytics.some((result) => result.isPending);
 	const failed = analytics.filter((result) => result.isError).length;
-	const totals = campaignTotals(loaded);
+	const counted = campaignTotals(loaded);
+	const unique = people.data ? peopleTotals(people.data) : null;
+	const totals: OverviewTotals | null = unique
+		? { ...counted, ...unique, leads: unique.sent, enrollments: counted.leads }
+		: null;
 	const byId = new Map(loaded.map((data) => [data.campaign.id, data]));
 	const shown = campaigns.data.campaigns.length;
 	const total = campaigns.data.total;
@@ -140,6 +163,15 @@ export function UnifersOverview() {
 					<p className="text-muted-foreground text-xs">
 						Totals cover the newest {COUNT.format(shown)} of{" "}
 						{COUNT.format(total)} Unifers campaigns.
+					</p>
+				) : null}
+				<p className="text-muted-foreground text-xs">
+					A person in more than one campaign counts once.
+				</p>
+				{people.isError ? (
+					<p className="text-destructive text-xs">
+						Unifers did not return the people in these campaigns.{" "}
+						{people.error.message}
 					</p>
 				) : null}
 				{failed > 0 ? (
@@ -156,8 +188,8 @@ export function UnifersOverview() {
 						<StatCard
 							key={kpi.label}
 							label={kpi.label}
-							value={loading ? "…" : COUNT.format(kpi.value(totals))}
-							description={loading ? undefined : kpi.note(totals)}
+							value={totals ? COUNT.format(kpi.value(totals)) : "…"}
+							description={totals ? kpi.note(totals) : undefined}
 							onPress={
 								kpi.event ? () => kpi.event && show(kpi.event) : undefined
 							}

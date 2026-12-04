@@ -25,6 +25,7 @@ import { Skeleton } from "@crm/ui/components/skeleton";
 import { TableCell } from "@crm/ui/components/table";
 import { TablePagination } from "@crm/ui/components/table-pagination";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { parseAsString, useQueryState } from "nuqs";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/outreach/confirm-dialog";
@@ -68,7 +69,10 @@ export function ContactsTab() {
 	const cache = useOutreachCache();
 	const [page, setPage] = useState(1);
 	const [search, setSearch] = useState("");
-	const [listFilter, setListFilter] = useState<string>(ALL);
+	const [listFilter, setListFilter] = useQueryState(
+		"list",
+		parseAsString.withDefault(ALL),
+	);
 	const [status, setStatus] = useState<StatusFilter>(ALL);
 	const [importOpen, setImportOpen] = useState(false);
 	const [addOpen, setAddOpen] = useState(false);

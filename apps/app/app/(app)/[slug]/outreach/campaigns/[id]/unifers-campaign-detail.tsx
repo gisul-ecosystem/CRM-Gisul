@@ -80,12 +80,16 @@ export type SavedEmails =
 	| { kind: "missing" }
 	| { kind: "unreadable"; message: string };
 
+export type SavedAudience = { id: string; name: string } | null;
+
 export function UnifersCampaignDetail({
 	id,
 	emails,
+	audience,
 }: {
 	id: number;
 	emails: SavedEmails;
+	audience: SavedAudience;
 }) {
 	const analytics = useQuery({
 		queryKey: unifersKeys.analytics(id),
@@ -109,7 +113,12 @@ export function UnifersCampaignDetail({
 			) : analytics.isError ? (
 				<p className="text-destructive text-xs">{analytics.error.message}</p>
 			) : (
-				<Detail id={id} data={analytics.data} emails={emails} />
+				<Detail
+					id={id}
+					data={analytics.data}
+					emails={emails}
+					audience={audience}
+				/>
 			)}
 		</UnifersPage>
 	);
@@ -119,11 +128,14 @@ function Detail({
 	id,
 	data,
 	emails,
+	audience,
 }: {
 	id: number;
 	data: CampaignAnalytics;
 	emails: SavedEmails;
+	audience: SavedAudience;
 }) {
+	const href = useWorkspaceUrl();
 	const trpc = useTRPC();
 	const workspace = useQuery(trpc.workspace.get.queryOptions());
 	const isAdmin = workspace.data?.canChangeRoles ?? false;
@@ -214,6 +226,25 @@ function Detail({
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-col gap-4">
+					{audience ? (
+						<p className="text-sm">
+							Leads list:{" "}
+							<TextLink asChild>
+								<NextLink
+									href={href(
+										`/outreach/audiences?list=${encodeURIComponent(audience.id)}`,
+									)}
+								>
+									{audience.name}
+								</NextLink>
+							</TextLink>
+						</p>
+					) : (
+						<p className="text-muted-foreground text-xs">
+							The CRM has no leads list for this campaign. It saves the list for
+							campaigns created in the wizard from now on.
+						</p>
+					)}
 					<CampaignReplyAlerts campaignId={id} name={campaign.name} />
 					{campaign.lastError ? (
 						<p className="text-destructive text-sm">{campaign.lastError}</p>

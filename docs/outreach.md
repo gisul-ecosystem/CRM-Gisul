@@ -69,7 +69,7 @@ browser ──► CRM app /api/outreach/<path>          (apps/app/app/api/outrea
 | Replies | `/incoming-emails/*` |
 | Sending setup: inboxes, domains, providers | `/inboxes/*`, `/domains/*`, `/providers/*` |
 
-The Overview has the same **Sent with Outreach Engine / Sent with Unifers** tabs as Campaigns. Unifers has no dashboard endpoint. The Unifers tab lists the newest `UNIFERS.overview.maxCampaigns` campaigns, reads `/campaigns/{id}/analytics` for each started one and adds them up (`campaignTotals` in `lib/unifers/overview.ts`). It also lists the Unifers mailboxes. The Opened, Clicked and Replied cards are buttons (`StatCard` `onPress`): one opens "Who opened/clicked/replied", the first `UNIFERS.leadsPageSize` people of each listed campaign with that event (`/campaigns/{id}/leads?event=`). Each person and campaign links to the campaign with `?event=`, which the campaign detail reads with nuqs to open that list.
+The Overview has the same **Sent with Outreach Engine / Sent with Unifers** tabs as Campaigns. Unifers has no dashboard endpoint. The Unifers tab lists the newest `UNIFERS.overview.maxCampaigns` campaigns, reads `/campaigns/{id}/analytics` for each started one for the campaign counts (`campaignTotals` in `lib/unifers/overview.ts`). The people cards count each email once, across campaigns: `campaignPeople` (`lib/unifers/overview-people.ts`) reads every sent, delivered, opened, clicked and replied list, and `peopleTotals` counts the different emails. Leads is the different people emailed; its note gives the enrollments. Unifers has no bounced list, so Bounced is a person who was sent an email and has no delivered email. The lists refresh every `UNIFERS.overview.peopleRefreshMs`. It also lists the Unifers mailboxes. The Opened, Clicked and Replied cards are buttons (`StatCard` `onPress`): one opens "Who opened/clicked/replied", the first `UNIFERS.leadsPageSize` people of each listed campaign with that event (`/campaigns/{id}/leads?event=`). Each person and campaign links to the campaign with `?event=`, which the campaign detail reads with nuqs to open that list.
 
 **Email preview.** A **Preview** button opens `EmailPreviewDialog` (`components/unifers/email-preview-dialog.tsx`). It renders the email in a sandboxed iframe, with placeholders filled from `UNIFERS.preview.lead` (`lib/unifers/email-preview.ts`). It sits beside the template buttons in each wizard step (signed with the sign-off and footer, as `bodyForUnifers` sends it), in Send email (message and follow-up), on each saved template in "Use a template", and on each email row of the campaign's Steps table. Unifers does not return email bodies, so the `/api/unifers` proxy saves the `sequence` of a successful `POST /campaigns` on `CrmCampaign.sequence` (`@crm/validation/campaign-emails`). The campaign page reads it on the server. Campaigns created before this change, or outside the CRM, have no saved copy and show no Preview button.
 
@@ -147,6 +147,15 @@ browser ──► CRM app /api/unifers/<path>      (apps/app/app/api/unifers/[..
     Unifers mailboxes, the sending window and stop rules, then draft, start
     now or schedule. Unifers has no edit endpoint, so the campaign is created
     in one call at the end.
+  - **Leads list.** Unifers does not store which audience list a campaign
+    came from. The wizard sends the chosen list as the `x-crm-audience-list`
+    header (`UNIFERS.proxy.audienceHeader`, `lib/unifers/campaign-audience.ts`).
+    The proxy parses it, does not forward it, and saves it on `CrmCampaign`
+    (`audienceListId`, `audienceListName`). A bad header is a 400
+    `BAD_AUDIENCE`. The campaign page shows "Leads list" with a link to
+    Audiences → Contacts filtered to that list (`?list=`). A campaign made
+    before this change, outside the CRM, or with no list shows that the CRM
+    has no list for it.
   - **Generate with AI** (`wizard/campaign-writer.tsx`) writes the subject and
     body of every step in one Claude Haiku call: `contacts.draftCampaign` →
     agent `/internal/crm/draft-campaign` (`apps/agent/agent/lib/campaign-draft.ts`).

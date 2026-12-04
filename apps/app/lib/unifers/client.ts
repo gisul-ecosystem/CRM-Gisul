@@ -24,6 +24,7 @@ type UnifersRequest = {
 	method?: "GET" | "POST" | "DELETE";
 	query?: UnifersQuery;
 	json?: unknown;
+	headers?: Record<string, string>;
 };
 
 function href(path: string, query: UnifersQuery = {}): string {
@@ -41,7 +42,7 @@ export async function unifersJson<S extends z.ZodType>(
 	schema: S,
 	request: UnifersRequest = {},
 ): Promise<z.infer<S>> {
-	const headers = new Headers();
+	const headers = new Headers(request.headers);
 	let body: string | undefined;
 	if (request.json !== undefined) {
 		headers.set("content-type", "application/json");

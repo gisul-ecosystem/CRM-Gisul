@@ -191,10 +191,13 @@ function WizardBody() {
 					: {}),
 			};
 			setProgress("Creating the campaign in Unifers…");
-			const created = await campaignsApi.create({
-				...input,
-				...(first.length ? { leads: first } : {}),
-			});
+			const created = await campaignsApi.create(
+				{
+					...input,
+					...(first.length ? { leads: first } : {}),
+				},
+				chosenList ? { id: chosenList.id, name: chosenList.name } : undefined,
+			);
 			let result = created.leads;
 			if (rest.length) {
 				setProgress(`Adding ${COUNT.format(rest.length)} more leads…`);

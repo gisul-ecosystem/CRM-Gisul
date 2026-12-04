@@ -1,4 +1,4 @@
-import type { CampaignAnalytics } from "./schemas";
+import type { CampaignAnalytics, LeadEvent } from "./schemas";
 
 export type UnifersTotals = {
 	campaigns: number;
@@ -45,4 +45,30 @@ export function campaignTotals(
 
 export function percentOf(part: number, whole: number): number {
 	return whole > 0 ? (part / whole) * 100 : 0;
+}
+
+export type PeopleByEvent = Record<LeadEvent, readonly string[]>;
+
+export type PeopleTotals = Pick<
+	UnifersTotals,
+	"sent" | "delivered" | "opened" | "clicked" | "replied" | "bounced"
+>;
+
+function emailSet(emails: readonly string[]) {
+	return new Set(emails.map((email) => email.trim().toLowerCase()));
+}
+
+export function peopleTotals(people: PeopleByEvent): PeopleTotals {
+	const sent = emailSet(people.sent);
+	const delivered = emailSet(people.delivered);
+	let bounced = 0;
+	for (const email of sent) if (!delivered.has(email)) bounced += 1;
+	return {
+		sent: sent.size,
+		delivered: delivered.size,
+		opened: emailSet(people.opened).size,
+		clicked: emailSet(people.clicked).size,
+		replied: emailSet(people.replied).size,
+		bounced,
+	};
 }

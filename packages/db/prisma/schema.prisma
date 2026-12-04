@@ -1408,13 +1408,15 @@ model AppSetting {
 }
 
 model CrmCampaign {
-  campaignId  Int      @id
-  name        String
-  createdById String?
-  replyAlerts Boolean  @default(true)
-  sequence    Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  campaignId       Int      @id
+  name             String
+  createdById      String?
+  replyAlerts      Boolean  @default(true)
+  sequence         Json?
+  audienceListId   String?
+  audienceListName String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@map("crmCampaign")
 }

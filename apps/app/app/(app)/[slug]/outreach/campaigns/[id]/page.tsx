@@ -31,23 +31,28 @@ async function Campaign({
 	const [session, { id }] = await Promise.all([requireSession(), params]);
 	const unifersId = parseUnifersRouteId(id);
 	if (unifersId !== null) {
+		const row = await db.crmCampaign.findUnique({
+			where: { campaignId: unifersId },
+			select: { sequence: true, audienceListId: true, audienceListName: true },
+		});
 		return (
 			<UnifersCampaignDetail
 				id={unifersId}
-				emails={await savedEmails(unifersId)}
+				emails={savedEmails(row?.sequence)}
+				audience={
+					row?.audienceListId && row.audienceListName
+						? { id: row.audienceListId, name: row.audienceListName }
+						: null
+				}
 			/>
 		);
 	}
 	return <CampaignDetail id={id} viewerEmail={session.user.email} />;
 }
 
-async function savedEmails(campaignId: number): Promise<SavedEmails> {
-	const row = await db.crmCampaign.findUnique({
-		where: { campaignId },
-		select: { sequence: true },
-	});
+function savedEmails(sequence: unknown): SavedEmails {
 	try {
-		const list = parseCampaignEmails(row?.sequence);
+		const list = parseCampaignEmails(sequence);
 		return list ? { kind: "saved", list } : { kind: "missing" };
 	} catch (error) {
 		return {
