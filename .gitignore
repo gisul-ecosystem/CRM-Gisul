@@ -15,6 +15,8 @@ node_modules
 !services/leads-pipeline/.env.gaming.example
 !services/leads-pipeline/.env.aaptor.example
 !services/leads-pipeline/.env.kanonkode.example
+!services/leads-pipeline/.env.aaptor_competitors.example
+!services/leads-pipeline/.env.kanonkode_competitors.example
 
 # Testing
 coverage
