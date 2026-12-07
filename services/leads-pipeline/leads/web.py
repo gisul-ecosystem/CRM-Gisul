@@ -14,6 +14,8 @@ from typing import Dict, List, Optional
 import pandas as pd
 from flask import Flask, jsonify, request, send_file
 from .config import DEFAULT_COUNTRIES, MIN_INTENT_SCORE_DEFAULT
+from .relevance_config import (JOB_SEARCHES_DEFAULT, MIN_FIT_DEFAULT, MIN_FIT_OFF_PROFILES, NEWS_SEARCHES_DEFAULT,
+                               RELEVANCE)
 from .custom_search import CUSTOM_SEARCH, SpecError, parse_spec, read_history, write_spec
 from .geo import COUNTRIES
 from .partners.config import PARTNERS
@@ -45,11 +47,11 @@ except ImportError:  # Windows
     import msvcrt
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ["seeds", "incubators", "search", "maps", "funding", "github", "huggingface", "hn"]  # GPU; yc stays off
-TRAINING_SOURCES = ["seeds", "directories", "search", "maps", "funding", "github"]  # its own lists only
+SOURCES = ["seeds", "incubators", "search", "maps", "funding", "github", "huggingface", "hn", "jobs", "news"]  # GPU; yc stays off
+TRAINING_SOURCES = ["seeds", "directories", "search", "maps", "funding", "github", "jobs", "news"]  # its own lists only
 COMPETITORS_SOURCES = ["competitors"]
-GAMING_SOURCES = ["seeds", "search", "maps", "funding", "github"]
-TALENT_SOURCES = ["seeds", "directories", "search", "maps", "funding"]
+GAMING_SOURCES = ["seeds", "search", "maps", "funding", "github", "jobs", "news"]
+TALENT_SOURCES = ["seeds", "directories", "search", "maps", "funding", "jobs", "news"]
 TALENT_COMPETITORS_SOURCES = ["competitors"]
 SEGMENTS = GPU_SEGMENTS
 INTENTS = ["high", "medium", "low"]
@@ -77,6 +79,9 @@ NUMBERS = {  # key -> (label, min, max)
     "ROUND_SIZE": ("Companies per round (each round is added to the sheet when done)", 10, 5000),
     "MIN_SCORE": ("Score needed for ready=yes", 0, 20),
     "MIN_INTENT_SCORE": ("Intent score needed for ready=yes (0 = off, 2 = medium, 5 = high)", 0, 20),
+    "MIN_FIT": ("Claude fit needed to keep a company, 0-10 (0 = off; needs the Claude API key)", 0, 10),
+    "JOB_SEARCHES_PER_RUN": ("Job-post searches per run (Serper, Tavily or Brave key)", 0, 1000),
+    "NEWS_SEARCHES_PER_RUN": ("News searches per run (Serper, Tavily or Brave key)", 0, 1000),
     "DOMAIN_DELAY": ("Seconds between requests to one site", 0.5, 60),
     "MAX_PEOPLE": ("Decision makers kept per company", 1, 10),
     "SEARCH_DISCOVERY_PER_RUN": ("Web searches for new organisations per run (Serper, Tavily or Brave key)", 0, 1000),
@@ -176,6 +181,7 @@ OTHER_COUNTRY = "Other / unknown"  # filter choice: rows whose country is none o
 SETTING_KEYS = set(FLAGS) | set(TRAINING_FLAGS) | set(COMPETITORS_FLAGS) | set(GAMING_FLAGS) | set(TALENT_FLAGS) | set(TALENT_COMPETITORS_FLAGS) | set(NUMBERS) | set(TEXTS) | set(SECRETS) | set(LISTS)
 SHARED_KEYS = {"USER_AGENT", "REACHER_URL"} | set(SECRETS)  # edited on the GPU tab, used by both tabs
 STARTUP_NUMBERS = {"MAX_AGE_YEARS", "MAX_TEAM_SIZE"}  # early-stage limits: GPU tab only
+SIGNAL_NUMBERS = {"JOB_SEARCHES_PER_RUN", "NEWS_SEARCHES_PER_RUN"}
 TRAINING_NUMBERS = set()  # (search discovery is on both tabs now, each with its own value)
 
 
@@ -217,6 +223,8 @@ def parse_settings(form, current: Dict[str, str], prof: str = GPU) -> Dict[str, 
     for key in cfg["flags"]:
         out[key] = "1" if form.get(key) else "0"
     for key, (label, lo, hi) in NUMBERS.items():
+        if key in SIGNAL_NUMBERS and "jobs" not in cfg["sources"]:
+            continue
         if key in STARTUP_NUMBERS and not cfg["startup_fields"]:
             continue
         if key in TRAINING_NUMBERS and cfg["startup_fields"]:
@@ -513,7 +521,7 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
 PAGE_SIZE = 25
 MAX_PAGE_SIZE = 200
 LEAD_FIELDS = ["company", "domain", "company_linkedin", "country", "segment", "intent", "intent_score",
-               "intent_signals", "early", "founded", "stage", "team_size", "source", "signal", "signal_url",
+               "intent_signals", "fit", "fit_reason", "early", "founded", "stage", "team_size", "source", "signal", "signal_url",
                "competitor", "competitor_service", "date_found", "full_name", "title", "linkedin_url", "email", "email_type", "verified_status",
                "phone", "score", "ready", "status", "last_updated"]
 SEARCH_FIELDS = ["company", "domain", "full_name", "title", "email", "competitor", "competitor_service"]
@@ -571,6 +579,8 @@ def flag_on(cfg: dict, env: Dict[str, str], key: str) -> bool:
 def number_keys(cfg: dict) -> List[str]:
     keys = []
     for key in NUMBERS:
+        if key in SIGNAL_NUMBERS and "jobs" not in cfg["sources"]:
+            continue
         if key in STARTUP_NUMBERS and not cfg["startup_fields"]:
             continue
         if key in TRAINING_NUMBERS and cfg["startup_fields"]:
@@ -582,7 +592,8 @@ def number_keys(cfg: dict) -> List[str]:
 def number_default(profile: str, key: str) -> str:
     if key == "MIN_INTENT_SCORE":
         return str(MIN_INTENT_SCORE_DEFAULT.get(profile, 0))
-    return DEFAULTS.get(key, "")
+    return {"MIN_FIT": str(0 if profile in MIN_FIT_OFF_PROFILES else MIN_FIT_DEFAULT), "JOB_SEARCHES_PER_RUN": str(JOB_SEARCHES_DEFAULT),
+            "NEWS_SEARCHES_PER_RUN": str(NEWS_SEARCHES_DEFAULT)}.get(key, DEFAULTS.get(key, ""))
 
 
 def text_keys(profile: str) -> List[str]:
@@ -690,6 +701,34 @@ def search_sheet(df: pd.DataFrame, query: str) -> pd.DataFrame:
     return df[hit]
 
 
+def source_quality(df: pd.DataFrame, state: dict) -> List[dict]:
+    quality = RELEVANCE["quality"]
+    judged = state.get("source_fit", {}) if isinstance(state, dict) else {}
+    counts: Dict[str, Dict[str, int]] = {}
+    if not df.empty:
+        firms = df[df["status"] != "discovered"].drop_duplicates("domain")
+        fits = pd.to_numeric(firms["fit"], errors="coerce") if "fit" in firms else pd.Series(dtype=float)
+        relevant = firms["intent"].isin(quality["relevant_intents"]) | (fits >= quality["relevant_fit"])
+        for sources, good in zip(firms["source"], relevant):
+            for src in [x for x in str(sources or "").split(", ") if x]:
+                row = counts.setdefault(src, {"companies": 0, "relevant": 0})
+                row["companies"] += 1
+                row["relevant"] += int(bool(good))
+    names = sorted(set(counts) | set(judged), key=lambda n: -counts.get(n, {}).get("companies", 0))
+    return [{"source": n, "companies": counts.get(n, {}).get("companies", 0),
+             "relevant": counts.get(n, {}).get("relevant", 0),
+             "judged": int(judged.get(n, {}).get("judged", 0)), "passed": int(judged.get(n, {}).get("passed", 0))}
+            for n in names]
+
+
+def read_state(data_dir: Path) -> dict:
+    path = data_dir / "state.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def empty_summary() -> dict:
     return {"companies": 0, "people": 0, "emails": 0, "valid": 0, "ready": 0, "intent": {k: 0 for k in INTENTS}}
 
@@ -727,6 +766,7 @@ def run_info(runner: Runner, sheets: SheetCache) -> dict:
         "countryOptions": list(COUNTRIES),
         "targetCountries": split_list(env.get("COUNTRIES") or DEFAULT_COUNTRIES[runner.profile]),
         "intents": INTENTS,
+        "sourceQuality": source_quality(df, read_state(runner.data_dir())),
     }
 
 

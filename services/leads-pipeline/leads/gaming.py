@@ -73,7 +73,7 @@ PRIORITY = [
 SEARCH_TITLES = ('(founder OR CEO OR CTO OR "head of esports" OR "tournament director" OR '
                  '"head of production" OR "technical director" OR owner)')
 
-SOURCE_POINTS = {"funding": 3, "github": 2}
+SOURCE_POINTS = {"jobs": 4, "news": 3, "funding": 3, "github": 2}
 SEED_POINTS = 2
 SIGNAL_WORDS = re.compile(r"\b(?:gpu|vgpu|pixel streaming|cloud gaming|game streaming|parsec|build farm|"
                           r"shader|render|unreal|unity|e-?sports|tournament|qualifier|lan (?:event|part|cent)|"

@@ -1,4 +1,5 @@
 import type { StatusTone } from "@crm/ui/components/status-indicator";
+import { LEADS_PIPELINE } from "./pipeline-config";
 import type { LeadProduct } from "./schemas";
 
 export const PRODUCT_LABEL = {
@@ -20,6 +21,10 @@ const SOURCE_LABEL = new Map<string, string>(
 		directories: "Directory pages",
 		competitors: "Competitor customers",
 		yc: "Y Combinator",
+		jobs: "Job posts",
+		news: "News triggers",
+		hn_hiring: "Hacker News hiring",
+		incubator: "Incubators and VC portfolios",
 	}),
 );
 
@@ -61,4 +66,10 @@ const INTENT_TONE = new Map<string, StatusTone>(
 
 export function intentTone(intent: string): StatusTone {
 	return INTENT_TONE.get(intent) ?? "neutral";
+}
+
+export function fitTone(fit: number): StatusTone {
+	if (fit >= LEADS_PIPELINE.fit.strong) return "success";
+	if (fit >= LEADS_PIPELINE.fit.fair) return "info";
+	return "warning";
 }

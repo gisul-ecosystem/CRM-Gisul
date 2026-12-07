@@ -102,7 +102,7 @@ SEARCH_TITLES = ('(founder OR director OR CEO OR "general manager" OR "managing 
                  '"head of training" OR "academic head" OR "program director" OR "head of learning")')
 
 # ---------------------------------------------------------------- scoring
-SOURCE_POINTS = {"directory": 3, "funding": 3, "incubator": 2, "github": 2}
+SOURCE_POINTS = {"jobs": 4, "news": 3, "directory": 3, "funding": 3, "incubator": 2, "github": 2}
 SEED_POINTS = 2
 SIGNAL_WORDS = re.compile(r"lab|hands[- ]on|upskill|bootcamp|certification|training|course|cohort|"
                           r"edtech|ed-tech|learning platform|online degree", re.I)

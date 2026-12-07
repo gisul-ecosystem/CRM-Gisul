@@ -1,5 +1,10 @@
 export const COUNT = new Intl.NumberFormat("en-US");
 
+export const PERCENT = new Intl.NumberFormat("en-US", {
+	style: "percent",
+	maximumFractionDigits: 0,
+});
+
 export const DATE_TIME: Intl.DateTimeFormatOptions = {
 	month: "short",
 	day: "numeric",

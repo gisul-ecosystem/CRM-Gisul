@@ -49,6 +49,16 @@ const lastRun = z.object({
 	newReady: z.number(),
 });
 
+const sourceQuality = z.object({
+	source: z.string(),
+	companies: z.number(),
+	relevant: z.number(),
+	judged: z.number(),
+	passed: z.number(),
+});
+
+export type SourceQuality = z.infer<typeof sourceQuality>;
+
 const profileStatus = z.object({
 	profile: leadProfile,
 	product: leadProduct
@@ -77,6 +87,10 @@ const profileStatus = z.object({
 		.nullish()
 		.transform((value) => value ?? []),
 	intents: z.array(z.string()),
+	sourceQuality: z
+		.array(sourceQuality)
+		.nullish()
+		.transform((value) => value ?? []),
 });
 
 export const pipelineStatus = z.object({
@@ -109,6 +123,8 @@ export const lead = z.object({
 	intent: z.string(),
 	intent_score: z.string(),
 	intent_signals: z.string(),
+	fit: z.string().default(""),
+	fit_reason: z.string().default(""),
 	early: z.string(),
 	founded: z.string(),
 	stage: z.string(),

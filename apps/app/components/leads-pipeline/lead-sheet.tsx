@@ -16,12 +16,14 @@ import {
 } from "@crm/validation/lead-origin";
 import type { ReactNode } from "react";
 import {
+	fitTone,
 	intentTone,
 	segmentLabel,
 	segmentList,
 	sourceLabel,
 	verifiedTone,
 } from "@/lib/leads-pipeline/labels";
+import { LEADS_PIPELINE } from "@/lib/leads-pipeline/pipeline-config";
 import type { Lead } from "@/lib/leads-pipeline/schemas";
 
 export function LeadSheet({
@@ -103,6 +105,13 @@ function LeadBody({ lead, category }: { lead: Lead; category: LeadCategory }) {
 							size="sm"
 						/>
 					) : null}
+					{lead.fit ? (
+						<StatusIndicator
+							tone={fitTone(Number(lead.fit))}
+							label={`Fit ${lead.fit}/${LEADS_PIPELINE.fit.max}`}
+							size="sm"
+						/>
+					) : null}
 				</div>
 
 				<div className="flex flex-wrap gap-3 text-xs">
@@ -155,6 +164,11 @@ function LeadBody({ lead, category }: { lead: Lead; category: LeadCategory }) {
 				{lead.signal ? (
 					<Section title="Why it was found">
 						<FormattedText text={lead.signal} />
+					</Section>
+				) : null}
+				{lead.fit_reason ? (
+					<Section title="Why Claude rated the fit">
+						<FormattedText text={lead.fit_reason} />
 					</Section>
 				) : null}
 				{lead.intent_signals ? (

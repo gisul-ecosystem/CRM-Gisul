@@ -19,8 +19,10 @@ import {
 	FieldSet,
 } from "@crm/ui/components/field";
 import { Input } from "@crm/ui/components/input";
+import { SimpleTable, SimpleTableRow } from "@crm/ui/components/simple-table";
 import { StatCard } from "@crm/ui/components/stat-card";
 import { StatusIndicator } from "@crm/ui/components/status-indicator";
+import { TableCell } from "@crm/ui/components/table";
 import { useMutation } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -31,8 +33,11 @@ import { LocalDateTime } from "@/components/local-date-time";
 import { pipelineApi } from "@/lib/leads-pipeline/api";
 import { usePipelineCache } from "@/lib/leads-pipeline/cache";
 import { sourceLabel } from "@/lib/leads-pipeline/labels";
-import type { ProfileStatus } from "@/lib/leads-pipeline/schemas";
-import { COUNT, DATE_TIME } from "@/lib/outreach/format";
+import type {
+	ProfileStatus,
+	SourceQuality,
+} from "@/lib/leads-pipeline/schemas";
+import { COUNT, DATE_TIME, PERCENT } from "@/lib/outreach/format";
 
 export function PipelineOverviewPanel() {
 	return (
@@ -61,6 +66,8 @@ function OverviewBody({ status }: { status: ProfileStatus }) {
 				<RunCard status={status} />
 				<LastRunCard status={status} />
 			</div>
+
+			<SourceQualityCard rows={status.sourceQuality} />
 
 			<Card>
 				<CardHeader>
@@ -282,5 +289,62 @@ function LastRunFigure({ label, value }: { label: string; value: number }) {
 				{COUNT.format(value)}
 			</span>
 		</div>
+	);
+}
+
+function share(part: number, whole: number): string {
+	return whole ? PERCENT.format(part / whole) : "—";
+}
+
+function SourceQualityCard({ rows }: { rows: SourceQuality[] }) {
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Source quality</CardTitle>
+				<CardDescription>
+					Relevant means medium or high intent, or a Claude fit of 6 or more.
+					Turn off a source with a low share in Settings.
+				</CardDescription>
+			</CardHeader>
+			<CardContent>
+				{rows.length ? (
+					<SimpleTable
+						columns={[
+							{ id: "source", header: "Source" },
+							{ id: "companies", header: "Companies read", align: "right" },
+							{ id: "relevant", header: "Relevant", align: "right" },
+							{ id: "share", header: "Share", align: "right" },
+							{ id: "fit", header: "Passed fit check", align: "right" },
+						]}
+					>
+						{rows.map((row) => (
+							<SimpleTableRow key={row.source}>
+								<TableCell className="px-3">
+									{sourceLabel(row.source)}
+								</TableCell>
+								<TableCell className="px-3 text-right tabular-nums">
+									{COUNT.format(row.companies)}
+								</TableCell>
+								<TableCell className="px-3 text-right tabular-nums">
+									{COUNT.format(row.relevant)}
+								</TableCell>
+								<TableCell className="px-3 text-right tabular-nums">
+									{share(row.relevant, row.companies)}
+								</TableCell>
+								<TableCell className="px-3 text-right tabular-nums">
+									{row.judged
+										? `${COUNT.format(row.passed)} of ${COUNT.format(row.judged)}`
+										: "—"}
+								</TableCell>
+							</SimpleTableRow>
+						))}
+					</SimpleTable>
+				) : (
+					<p className="text-muted-foreground text-xs">
+						No company has been read yet.
+					</p>
+				)}
+			</CardContent>
+		</Card>
 	);
 }

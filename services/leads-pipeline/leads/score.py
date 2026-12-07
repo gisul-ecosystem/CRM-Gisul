@@ -2,6 +2,7 @@
 import re
 
 from . import profile as _profile
+from . import qualify as _qualify
 from . import rules as _rules
 from . import training as _training
 from .extract import title_priority
@@ -21,6 +22,8 @@ SOURCE_POINTS = {
     "competitors": 4, # clients actively renting from competitor clouds
     "funding": 3,     # just raised money for AI
     "hn_hiring": 3,   # hiring ML/infra engineers
+    "jobs": 4,
+    "news": 3,
     "incubator": 2,   # Indian incubator portfolio: small credits, more likely to pay
     "github": 2, "huggingface": 2,
     "yc": 0,          # YC partners give large free cloud/GPU credits
@@ -57,6 +60,7 @@ def score_row(row) -> int:
     if row.get("phone"):
         pts += 1
     pts += INTENT_POINTS.get(row.get("intent") or "", 0)
+    pts += _qualify.points(row.get("fit"))
     if row.get("early") == "yes":  # confirmed young (founding year / seed-Series A round)
         pts += 1
     return min(pts, MAX_SCORE)
@@ -85,5 +89,5 @@ def is_ready(row, min_score: int, min_intent_score: int = 0) -> bool:
         and bool(row.get("email"))
         and email_trusted(row)
         and int(row.get("score") or 0) >= min_score
-        and intent_points(row) >= min_intent_score
+        and (intent_points(row) >= min_intent_score or _qualify.strong(row.get("fit")))
     )

@@ -72,7 +72,7 @@ PRIORITY = [
 SEARCH_TITLES = ('(CHRO OR "head of talent acquisition" OR "talent acquisition manager" OR "HR head" OR '
                  '"recruitment head" OR founder OR CEO OR "placement officer")')
 
-SOURCE_POINTS = {"competitors": 4, "funding": 3, "directory": 2}
+SOURCE_POINTS = {"jobs": 4, "news": 3, "competitors": 4, "funding": 3, "directory": 2}
 SEED_POINTS = 2
 SIGNAL_WORDS = re.compile(r"\b(?:hiring|freshers?|campus|walk-?in|assessment|coding test|aptitude|recruit|"
                           r"talent acquisition|placement|hackerrank|hackerearth|mettl|imocha|codility|testgorilla|"

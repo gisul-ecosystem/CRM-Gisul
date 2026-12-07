@@ -29,6 +29,8 @@ from . import profile as _profile
 from .segments import qualifies
 from . import training as _training
 from .sources import competitors, custom, directories, funding, github, hackernews, huggingface, incubators, maps, search, seeds, yc
+from .sources import jobs_search, news
+from . import qualify
 from .sources import rival_directories, rivals
 from .store import (DISCOVERED, EMAIL_FOUND, NO_CONTACT, PEOPLE_FOUND, SCRAPED, VERIFIED,
                     Store)
@@ -39,18 +41,18 @@ log = logging.getLogger(__name__)
 
 GPU_SOURCES = {"seeds": seeds, "incubators": incubators, "search": search, "maps": maps, "yc": yc,
                "funding": funding, "github": github, "huggingface": huggingface, "hn": hackernews,
-               "custom": custom}
+               "jobs": jobs_search, "news": news, "custom": custom}
 # Training profile: only its own lists - seeds_training/, training_directories.csv - plus
 # edtech / skilling news and GitHub academies (same engine, training rules in training.py).
 # It never reads the GPU profile's lists (seeds/, incubators.csv).
 TRAINING_SOURCES = {"seeds": seeds, "directories": directories, "search": search, "maps": maps,
-                    "funding": funding, "github": github, "custom": custom}
+                    "funding": funding, "github": github, "jobs": jobs_search, "news": news, "custom": custom}
 # Competitors profile: cloud & compute provider testimonials/case studies (leads/competitors.csv)
 COMPETITORS_SOURCES = {"competitors": competitors, "custom": custom}
 GAMING_SOURCES = {"seeds": seeds, "search": search, "maps": maps, "funding": funding, "github": github,
-                  "custom": custom}
+                  "jobs": jobs_search, "news": news, "custom": custom}
 TALENT_SOURCES = {"seeds": seeds, "directories": rival_directories, "search": search,
-                  "maps": maps, "funding": funding, "custom": custom}
+                  "maps": maps, "funding": funding, "jobs": jobs_search, "news": news, "custom": custom}
 TALENT_COMPETITORS_SOURCES = {"competitors": rivals, "custom": custom}
 
 if _profile.current() == _profile.TRAINING:
@@ -246,7 +248,8 @@ def _site_info(store: Store, domain: str) -> dict:
     i = store.domain_indices(domain)[0]
     r = store.df.loc[i]
     return {"domain": domain, "india": r["india"], "has_segment": bool(r["segment"]),
-            "source": r["source"], "ref": r["source_ref"]}
+            "source": r["source"], "ref": r["source_ref"],
+            "fit_cached": store.state.get("fit_cache", {}).get(domain)}
 
 
 def _region(s: Settings, domain: str, phones, signals):
@@ -310,8 +313,38 @@ def _fetch_site(s: Settings, fetcher: Fetcher, info: dict) -> dict:
     read(MAX_PAGES_PER_SITE)
     _add_careers_page(s, fetcher, domain, parsed, visited, budget)
     org = info["ref"][3:] if info["ref"].startswith("gh:") else _github_org(parsed)
-    return {"status": "ok", "parsed": parsed, "titles": _job_titles(fetcher, parsed),
-            "github": github.org_people(s, fetcher, org) if org else []}
+    titles = _job_titles(fetcher, parsed)
+    return {"status": "ok", "parsed": parsed, "titles": titles,
+            "github": github.org_people(s, fetcher, org) if org else [],
+            "fit": _judge_fit(s, info, parsed, titles)}
+
+
+def _judge_fit(s: Settings, info: dict, parsed: list, titles: list) -> Optional[dict]:
+    cached = info.get("fit_cached")
+    if qualify.fresh(cached):
+        return {**cached, "cached": True}
+    if not qualify.enabled(getattr(s, "min_fit", 0)):
+        return None
+    texts = [p["text"] for p in parsed]
+    if evaluate_intent(texts, titles, info["domain"])[0] >= qualify.QUALIFY["skip_intent_score"]:
+        qualify.note_skip()
+        return None
+    return qualify.judge(getattr(s, "profile", "gpu"), info["domain"], texts, titles)
+
+
+def _record_fit(s: Settings, store: Store, domain: str, source: str, verdict: dict) -> bool:
+    if not verdict.get("cached"):
+        store.state.setdefault("fit_cache", {})[domain] = {k: verdict[k] for k in ("fit", "reason", "date")}
+    for j in store.domain_indices(domain):
+        store.set(j, fit=str(verdict["fit"]), fit_reason=verdict["reason"])
+    passed = verdict["fit"] >= getattr(s, "min_fit", 0)
+    if not verdict.get("cached"):
+        tally = store.state.setdefault("source_fit", {})
+        for src in [x for x in (source or "").split(", ") if x]:
+            row = tally.setdefault(src, {"judged": 0, "passed": 0})
+            row["judged"] += 1
+            row["passed"] += passed
+    return passed
 
 
 def _scrape_domain(s: Settings, store: Store, fetcher: Fetcher, i: int) -> str:
@@ -394,6 +427,11 @@ def _apply_site(s: Settings, store: Store, domain: str, packet: dict) -> str:
         store.drop_domain(domain)
         return "too_large"
     _score_intent(store, domain, parsed, packet.get("titles", []))
+    verdict = packet.get("fit")
+    if verdict and not _record_fit(s, store, domain, store.df.at[i, "source"], verdict)             and getattr(s, "min_fit", 0) > 0 and not _from_seed_list(store.df.at[i, "source"]):
+        store.reject(domain, f"low-fit ({verdict['fit']}/10)")
+        store.drop_domain(domain)
+        return "low_fit"
     if company_li:  # the page linked most often wins (footer links repeat on every page)
         for j in store.domain_indices(domain):
             store.set(j, company_linkedin=company_li.most_common(1)[0][0])
@@ -432,7 +470,7 @@ def scrape_stage(s: Settings, store: Store, fetcher: Fetcher, attempted: Optiona
     """Read up to batch_size waiting companies. `attempted` (kept across the rounds of one run)
     stops a site that failed this run being tried again in the next round."""
     counts = {"people": 0, "company_only": 0, "nothing": 0, "not_india": 0, "not_early": 0,
-              "no_segment": 0, "too_large": 0, "retry": 0,
+              "no_segment": 0, "too_large": 0, "low_fit": 0, "retry": 0,
               "rejected": 0, "error": 0}
     attempted = attempted if attempted is not None else set()
     waiting = [store.df.at[i, "domain"] for i in store.indices_with_status([DISCOVERED])]
@@ -440,7 +478,7 @@ def scrape_stage(s: Settings, store: Store, fetcher: Fetcher, attempted: Optiona
     attempted.update(domains)
     if getattr(s, "workers", 1) > 1 and len(domains) > 1:
         _scrape_parallel(s, store, fetcher, domains, counts, progress)
-        log.info("scrape: %s", counts)
+        log.info("scrape: %s; fit check %s", counts, qualify.usage())
         return counts
     for n, d in enumerate(domains, 1):
         rows = store.domain_indices(d)
@@ -468,7 +506,7 @@ def scrape_stage(s: Settings, store: Store, fetcher: Fetcher, attempted: Optiona
                  _row_summary(store, d), time.time() - started)
         if n % SAVE_EVERY == 0:
             _checkpoint(s, store)
-    log.info("scrape: %s", counts)
+    log.info("scrape: %s; fit check %s", counts, qualify.usage())
     return counts
 
 

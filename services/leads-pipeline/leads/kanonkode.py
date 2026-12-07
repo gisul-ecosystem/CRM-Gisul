@@ -67,7 +67,7 @@ PRIORITY = [
 SEARCH_TITLES = ('("head of L&D" OR "learning and development" OR CHRO OR "chief learning officer" OR '
                  'principal OR dean OR "training and placement officer")')
 
-SOURCE_POINTS = {"competitors": 4, "funding": 3, "directory": 2}
+SOURCE_POINTS = {"jobs": 4, "news": 3, "competitors": 4, "funding": 3, "directory": 2}
 SEED_POINTS = 2
 SIGNAL_WORDS = re.compile(r"\b(?:upskill|reskill|l&d|learning and development|training|academy|"
                           r"capability|simplilearn|upgrad|great learning|coursera|pluralsight|edureka|"

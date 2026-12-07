@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import profile as _profile
 from .geo import country_names
+from .relevance_config import JOB_SEARCHES_DEFAULT, MIN_FIT_DEFAULT, MIN_FIT_OFF_PROFILES, NEWS_SEARCHES_DEFAULT
 
 # Target countries when .env has no COUNTRIES line
 DEFAULT_COUNTRIES = {_profile.GPU: "India,Malaysia,Singapore,Thailand,Indonesia,United Arab Emirates",
@@ -77,6 +78,9 @@ class Settings:
     min_score: int
     alert_webhook_url: str
     min_intent_score: int = 0
+    min_fit: int = 0
+    job_searches_per_run: int = 0
+    news_searches_per_run: int = 0
     india_only: bool = True  # drop companies with no presence in `countries` (INDIA_ONLY, the old name)
     countries: tuple = ("India",)  # target countries (geo.COUNTRIES), COUNTRIES in .env
     early_only: bool = True  # drop companies with evidence they are not early-stage
@@ -127,6 +131,9 @@ def load_settings() -> Settings:
         max_candidates=_int("MAX_CANDIDATES", 4),
         min_score=_int("MIN_SCORE", 5),
         min_intent_score=_int("MIN_INTENT_SCORE", MIN_INTENT_SCORE_DEFAULT.get(PROFILE, 0)),
+        min_fit=_int("MIN_FIT", 0 if PROFILE in MIN_FIT_OFF_PROFILES else MIN_FIT_DEFAULT),
+        job_searches_per_run=_int("JOB_SEARCHES_PER_RUN", JOB_SEARCHES_DEFAULT),
+        news_searches_per_run=_int("NEWS_SEARCHES_PER_RUN", NEWS_SEARCHES_DEFAULT),
         alert_webhook_url=os.getenv("ALERT_WEBHOOK_URL", ""),
         india_only=True if PROFILE == _profile.TRAINING else _flag("INDIA_ONLY", "1"),
         countries=country_names(os.getenv("COUNTRIES") or DEFAULT_COUNTRIES[PROFILE]) or ("India",),

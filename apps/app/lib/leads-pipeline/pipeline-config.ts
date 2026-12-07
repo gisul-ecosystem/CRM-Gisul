@@ -22,6 +22,7 @@ export const LEADS_PIPELINE = {
 	searchDebounceMs: 300,
 	defaultProfile: "gpu",
 	addToCrm: { maxLeads: 200, defaultLeadSource: "COLD_OUTREACH" },
+	fit: { max: 10, strong: 7, fair: 5 },
 	partners: {
 		evidenceShown: 3,
 		crmMatchMax: 200,

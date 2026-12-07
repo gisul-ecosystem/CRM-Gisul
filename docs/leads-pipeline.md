@@ -23,8 +23,8 @@ discover -> scrape -> people -> emails -> verify -> score -> leads.xlsx
 ```
 
 1. **Discover.** Finds companies from public sources: seed lists, incubator and
-   VC portfolios, web search, Google Maps, funding news, GitHub, Hugging Face and
-   Hacker News.
+   VC portfolios, web search, Google Maps, funding news, GitHub, Hugging Face,
+   Hacker News, job posts and news triggers.
 2. **Scrape.** Reads each company's website for people, emails and phones.
 3. **Verify.** Checks each email with an MX lookup, and with Reacher when it runs.
    A guessed address (built from a person's name, `email_source` `pattern-guess`) is kept only
@@ -46,6 +46,60 @@ discover -> scrape -> people -> emails -> verify -> score -> leads.xlsx
    `leads/competitors.csv` is blocked in the Racko profiles (`RIVAL_CLOUDS` in
    `leads/util.py`). Aaptor and KanonKode can still find them. Providers found by
    search (`competitor_providers_found`) are not in this list.
+
+## Relevance: job posts, news and the Claude fit check
+
+Every number and word list here is in `leads/relevance_config.py` (`RELEVANCE`).
+
+- **`jobs` finds companies by what they hire for.** It searches Lever, Greenhouse,
+  Ashby, Workable and Wellfound with `site:` queries, one phrase and one country at
+  a time ("CUDA" for GPU leads, "walk-in drive" for Aaptor, "L&D manager" for
+  KanonKode: `RELEVANCE["jobs"]["words"]`). The company name comes from the board
+  address (`jobs.lever.co/<slug>`). Its website comes from the board's home page
+  links, or else from one search, `"<name>" official website`. The signal reads
+  `Hiring: <job title> (<board>)`. It runs in the GPU, Training, Gaming, Aaptor and
+  KanonKode profiles, up to `JOB_SEARCHES_PER_RUN` searches a run (default 20).
+- **`news` finds companies by an event that starts the need**: a seed round, a new
+  model, a new global capability centre, an upskilling programme
+  (`RELEVANCE["news"]["words"]`). It uses Serper news from the last month, then
+  Tavily or Brave. The company is the subject of the headline ("Neodx raises …");
+  a headline with no company subject is skipped. Up to `NEWS_SEARCHES_PER_RUN` a
+  run (default 10).
+- **Both sources share one search engine** (`leads/sources/signal_search.py`) and
+  the search key of the profile. Each query runs again only after 30 days
+  (`jobs_done`, `news_done` in `state.json`). A resolved name and its domain are
+  kept in `signal_domains`, so a name costs one lookup. Without a search key, or
+  at 0 searches, the source is off and logs why. A job post gives 4 points, a
+  news trigger 3.
+- **The Claude fit check reads each company before people search.** After the site
+  is read, Claude scores the fit from 0 to 10 for the profile's product and writes
+  a one-sentence reason (`leads/qualify.py`; product descriptions in
+  `RELEVANCE["qualify"]["products"]`). The sheet keeps both in `fit` and
+  `fit_reason`. A company under `MIN_FIT` (default 5) is dropped as `low-fit`, so
+  no people search, email guess or Reacher check is spent on it. Seed-list
+  companies are kept. The check is off for the three competitor profiles
+  (`MIN_FIT=0`): their source already proves they buy.
+- **Model and cost.** The model is `claude-opus-5-5` at effort `low`, with a JSON
+  schema for the reply and server-side refusal fallback
+  (`server-side-fallback-2026-07-01`, `fallbacks: "default"`). Claude sees the
+  domain, up to 15 job titles and the first 4,000 characters of the site text. At
+  most 150 calls a run; the companies after that stay unjudged and are kept. A
+  company whose keyword intent score is 5 or more (high) is kept without a call
+  (`skip_intent_score`): the keywords already prove the need. A verdict is
+  reused for 90 days (`fit_cache` in
+  `state.json`). The run log shows the calls and tokens after each scrape.
+- **No key, no check.** Without `ANTHROPIC_API_KEY` on the GPU leads Settings tab,
+  or with `MIN_FIT=0`, the check does not run and nothing is dropped. A rejected
+  key or a model without access turns the check off for the rest of the run. A
+  timeout or a bad reply keeps the company unjudged.
+- **Fit in the score.** Fit 8 or more adds 4 points, 6 or 7 adds 2. Fit 7 or more
+  also passes the `MIN_INTENT_SCORE` gate, because Claude's reading outranks the
+  keyword intent.
+- **Source quality on Overview.** `/status` sends `sourceQuality`: per source, the
+  companies read, how many are relevant (medium or high intent, or fit 6 or more),
+  and how many passed the fit check (`source_fit` in `state.json`). Use it to turn
+  off a source with a low share. The Leads page sheet shows "Fit n/10" and the
+  reason.
 
 There are eight **profiles**, each with its own data, settings and sources, grouped
 by **product** (`PRODUCTS` in `leads/profile.py`):

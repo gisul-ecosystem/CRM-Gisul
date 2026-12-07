@@ -31,7 +31,7 @@ def person_reject_key(domain: str, name: str, email: str) -> str:
 SHEET = "leads"
 COLUMNS = [
     "company", "domain", "company_linkedin", "india", "country", "segment", "intent", "intent_score",
-    "intent_signals", "early", "founded", "stage",
+    "intent_signals", "fit", "fit_reason", "early", "founded", "stage",
     "team_size", "source", "source_ref", "signal", "signal_url", "competitor", "competitor_service",
     "date_found",
     "full_name", "title", "linkedin_url",
