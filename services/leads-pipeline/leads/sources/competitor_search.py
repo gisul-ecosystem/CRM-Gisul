@@ -12,7 +12,7 @@ from ..custom_search import CUSTOM_SEARCH
 from ..fetch import Fetcher
 from ..people_search import PAUSE
 from ..store import Store
-from ..util import extract_domain, is_blocked
+from ..util import extract_domain, is_blocked, name_from_domain
 from . import search
 
 log = logging.getLogger(__name__)
@@ -117,8 +117,12 @@ class SearchBudget:
         return rows
 
 
+def listing_site(name: str) -> bool:
+    return bool(name) and bool(_NOT_A_CLIENT.search(name))
+
+
 def found_providers(store: Store) -> List[dict]:
-    return list(store.state.get(_STATE_PROVIDERS, {}).values())
+    return [p for p in store.state.get(_STATE_PROVIDERS, {}).values() if not listing_site(p.get("provider", ""))]
 
 
 def _provider_word_hits(text: str) -> int:
@@ -133,9 +137,19 @@ def _index_page(soup: BeautifulSoup, home: str, domain: str) -> str:
     return ""
 
 
-def _provider_name(soup: BeautifulSoup, domain: str) -> str:
+def _title(soup: BeautifulSoup) -> str:
     title = soup.find("title")
-    return search.name_from_title(title.get_text(" ", strip=True) if title else "", domain)
+    return title.get_text(" ", strip=True) if title else ""
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def _provider_name(soup: BeautifulSoup, domain: str) -> str:
+    name = search.name_from_title(_title(soup), domain)
+    stem = _letters(domain.split(".")[0])
+    return name if stem and stem in _letters(name) else name_from_domain(domain)
 
 
 def check_provider(fetcher: Fetcher, domain: str) -> Optional[dict]:
@@ -146,6 +160,8 @@ def check_provider(fetcher: Fetcher, domain: str) -> Optional[dict]:
     if not html:
         return None
     soup = BeautifulSoup(html, "lxml")
+    if _NOT_A_CLIENT.search(_title(soup)):
+        return None
     if _provider_word_hits(soup.get_text(" ")) < COMPETITOR_SEARCH["min_provider_words"]:
         return None
     index = _index_page(soup, home, domain)

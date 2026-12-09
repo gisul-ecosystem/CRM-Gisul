@@ -21,7 +21,7 @@ from bs4 import BeautifulSoup
 from ..config import Settings
 from ..fetch import Fetcher
 from ..store import Candidate, Store
-from ..competitor_info import services_in
+from ..competitor_info import competitor_of, services_in
 from ..util import extract_domain, is_blocked, name_from_domain
 from . import competitor_search, search
 
@@ -315,9 +315,26 @@ def not_a_client(domain: str, comp: dict) -> bool:
     return domain in NOT_CLIENTS or domain in search.NEWS_AND_LISTINGS or own_family
 
 
-def _add(out: List[Candidate], seen: set, origin: dict, comp: dict, c: dict) -> None:
+def _brand(domain: str) -> str:
+    return (domain or "").split(".")[0].replace("-", "")
+
+
+def rival_brands(providers: List[dict]) -> Set[str]:
+    brands = {_brand(extract_domain(p.get("url", ""))) for p in providers}
+    return {b for b in brands if len(b) >= MIN_BRAND_CHARS}
+
+
+def is_rival(domain: str, brands: Set[str]) -> bool:
+    return bool(domain) and _brand(domain) in brands
+
+
+def from_listing_site(source_refs) -> bool:
+    return any(competitor_search.listing_site(competitor_of(ref)) for ref in source_refs)
+
+
+def _add(out: List[Candidate], seen: set, origin: dict, comp: dict, c: dict, brands: Set[str]) -> None:
     dom = c["domain"]
-    if dom in seen or is_blocked(dom) or not_a_client(dom, comp):
+    if dom in seen or is_blocked(dom) or not_a_client(dom, comp) or is_rival(dom, brands):
         return
     origin.setdefault(dom, comp["provider"])
     seen.add(dom)
@@ -377,6 +394,7 @@ def discover(s: Settings, fetcher: Fetcher, store: Store, limit: int,
     out: List[Candidate] = []
 
     providers = all_providers(store, list_file) if search else read_list(list_file)
+    brands = rival_brands(all_providers(store, list_file))
     for comp in ranked(providers, measured):
         if len(out) >= limit:
             break
@@ -417,7 +435,7 @@ def discover(s: Settings, fetcher: Fetcher, store: Store, limit: int,
             clients.append({**c, "service": services_in(text)})
 
         for c in clients:
-            _add(out, seen, origin, comp, c)
+            _add(out, seen, origin, comp, c, brands)
             if len(out) >= limit:
                 break
 

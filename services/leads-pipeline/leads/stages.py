@@ -114,8 +114,10 @@ def recheck_sheet(s: Settings, store: Store) -> dict:
     """Companies already in the sheet, checked again against today's rules (blocklist.txt and the
     early-stage limits and established.txt change): those that no longer fit leave the sheet.
     Companies with no founding year get their domain's registration year (a few hundred a run)."""
-    counts = {"blocked": 0, "not_early": 0}
+    counts = {"blocked": 0, "not_early": 0, "rival": 0}
     ages, asked = _domain_ages(s, store), 0
+    racko = _profile.PRODUCTS.get(_profile.current()) == "racko"
+    brands = competitors.rival_brands(competitors.all_providers(store)) if racko else set()
     for domain in list(dict.fromkeys(store.df["domain"])):
         if (ages and asked < RECHECK_AGES_PER_RUN and domain not in ages.cache
                 and not store.df.loc[store.domain_indices(domain)[0], "founded"]):
@@ -125,6 +127,11 @@ def recheck_sheet(s: Settings, store: Store) -> dict:
             store.reject(domain, "blocked")
             store.drop_domain(domain)
             counts["blocked"] += 1
+        elif competitors.is_rival(domain, brands) or competitors.from_listing_site(
+                store.df.loc[store.domain_indices(domain), "source_ref"]):
+            store.reject(domain, "rival")
+            store.drop_domain(domain)
+            counts["rival"] += 1
         elif s.early_only and domain in ESTABLISHED:
             store.reject(domain, "not-early")
             store.drop_domain(domain)
@@ -132,8 +139,8 @@ def recheck_sheet(s: Settings, store: Store) -> dict:
         elif refresh_early(s, store, domain) == "no" and s.early_only:
             counts["not_early"] += 1
     if any(counts.values()):
-        log.info("recheck: removed %d blocked and %d no longer early-stage companies from the sheet",
-                 counts["blocked"], counts["not_early"])
+        log.info("recheck: removed %d blocked, %d rival and %d no longer early-stage companies from the sheet",
+                 counts["blocked"], counts["rival"], counts["not_early"])
     return counts
 
 
